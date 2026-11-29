@@ -7648,6 +7648,12 @@
             if (type === 'provisoire') return { from: _digestAddDays(range.from, -1), to: _digestAddDays(range.to, -1), type: 'provisoire' };
             return { from: range.from, to: range.to, type: 'final' };
         }
+        // La période affichée reste samedi → vendredi ; les données du provisoire
+        // commencent le dimanche, comme celles du final de la même semaine.
+        function geWeeklyDataRange(from, to, type) {
+            return { from: geWeeklyGoalExcluded(from, type) ? _digestAddDays(from, 1) : from, to: to };
+        }
+        function geWeeklyDataNote(type) { return type === 'provisoire' ? 'Données et objectif : dimanche → vendredi (6 j), samedi de début de période exclu.' : ''; }
         // Jours retenus pour l'OBJECTIF d'un rapport hebdo. Provisoire : le samedi n'est pas compté
         // (son target n'est pas ajouté) → objectif sur dimanche → vendredi (6 j). Final : tous les jours.
         function geWeeklyGoalExcluded(dateStr, type) { if (type !== 'provisoire') return false; var p = String(dateStr).slice(0, 10).split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() === 6; }
@@ -7678,16 +7684,20 @@
         }
         function geWeekISOString(d) { var w = geWeekISOFor(d); return w.year + '-W' + String(w.week).padStart(2, '0'); }
         // Moteur d'alertes opérationnelles sur une plage [from,to]. cfg = config du bilan.
-        function computeOperationalAlerts(fromStr, toStr, cfg) {
+        function computeOperationalAlerts(fromStr, toStr, cfg, reportType) {
+            var range = geWeeklyDataRange(fromStr, toStr, reportType);
+            fromStr = range.from; toStr = range.to;
             cfg = cfg || geLoadDigestConfig();
             var th = cfg.thresholds || {}, out = [];
             var recs = (dailyDataRecords || []).filter(function(r) { return r && r.date && r.date >= fromStr && r.date <= toStr; });
+            // Le seuil configuré est celui d'une semaine complète (7 jours).
+            var weeklyTarget = th.weeklyMetersTarget * (reportType === 'provisoire' ? 6 / 7 : 1);
             // Production sous objectif
-            if (th.weeklyMetersTarget > 0) {
+            if (weeklyTarget > 0) {
                 var m = recs.reduce(function(s, r) { return s + (parseFloat(_rpData(r).metersDrilled) || 0); }, 0);
-                if (m < th.weeklyMetersTarget) {
-                    var pct = Math.round(m / th.weeklyMetersTarget * 100);
-                    out.push({ level: pct < 70 ? 'critical' : 'warning', cat: 'Production', msg: 'Production ' + m.toFixed(0) + ' m sous l\'objectif de ' + th.weeklyMetersTarget + ' m (' + pct + '%)' });
+                if (m < weeklyTarget) {
+                    var pct = Math.round(m / weeklyTarget * 100);
+                    out.push({ level: pct < 70 ? 'critical' : 'warning', cat: 'Production', msg: 'Production ' + m.toFixed(0) + ' m sous l\'objectif de ' + Number(weeklyTarget.toFixed(2)) + ' m (' + pct + '%)' });
                 }
             }
             // Marge faible (sur la plage, si calcul dispo)
@@ -7775,7 +7785,8 @@
             var parts = val.split('-W'); var year = parseInt(parts[0], 10), week = parseInt(parts[1], 10);
             // Semaine choisie, selon le type : final (dimanche→samedi) ou provisoire (samedi→vendredi).
             var wType = geGetWeeklyType('digestType');
-            var wr = geWeekRangeFromISOWeek(year, week, wType); var from = wr.from, to = wr.to;
+            var wr = geWeekRangeFromISOWeek(year, week, wType);
+            var dataRange = geWeeklyDataRange(wr.from, wr.to, wType); var from = dataRange.from, to = dataRange.to;
             var recs = (dailyDataRecords || []).filter(function(r) { return r && r.date && r.date >= from && r.date <= to; });
             var cur = (typeof getRevenueViewDisplayCurrency === 'function') ? getRevenueViewDisplayCurrency() : ((companyInfo && companyInfo.currency) || 'XOF');
             var esc = function(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
@@ -7783,7 +7794,7 @@
             var sections = '';
 
             // Alertes
-            var alerts = computeOperationalAlerts(from, to, cfg);
+            var alerts = computeOperationalAlerts(from, to, cfg, wType);
             var alertHtml = alerts.length
                 ? '<div class="sec"><h2>🔔 Alertes de la semaine (' + alerts.length + ')</h2>' + alerts.map(function(a) {
                     var c = a.level === 'critical' ? '#b91c1c' : (a.level === 'warning' ? '#b45309' : '#1d4ed8');
@@ -7830,7 +7841,7 @@
                 sections += '<div class="sec"><h2>👷 RH</h2><div class="kpis"><div class="kpi"><div class="kv">' + emps.length + '</div><div class="kl">Employés</div></div><div class="kpi"><div class="kv">' + actifs + '</div><div class="kl">Actifs</div></div></div><p style="color:#64748b;font-size:12px">Les heures supplémentaires détaillées sont disponibles par mois dans RH → Heures sup.</p></div>';
             }
 
-            var periodeFr = new Date(from + 'T00:00:00').toLocaleDateString('fr-FR') + ' → ' + new Date(to + 'T00:00:00').toLocaleDateString('fr-FR');
+            var periodeFr = new Date(wr.from + 'T00:00:00').toLocaleDateString('fr-FR') + ' → ' + new Date(wr.to + 'T00:00:00').toLocaleDateString('fr-FR');
             var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')</title>'
                 + '<style>body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;margin:0;padding:28px;background:#fff}'
                 + 'h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px;color:#0b2447;border-bottom:2px solid #F5B800;padding-bottom:5px}'
@@ -7842,25 +7853,27 @@
                 + 'th{background:#0b2447;color:#fff;font-size:11px;text-transform:uppercase}td.r,th.r{text-align:right}'
                 + '@media print{.noprint{display:none}}</style></head><body>'
                 + '<div class="head"><h1>Bilan hebdomadaire — Semaine ' + week + ' / ' + year + ' — ' + geWeeklyTypeLabel(wType) + '</h1>'
-                + '<div class="sub">' + esc(company) + ' · ' + periodeFr + '</div></div>'
+                + '<div class="sub">' + esc(company) + ' · ' + periodeFr + '</div><div class="sub">' + geWeeklyDataNote(wType) + '</div></div>'
                 + alertHtml + sections
                 + '<p style="margin-top:28px;color:#94a3b8;font-size:11px">Généré le ' + new Date().toLocaleString('fr-FR') + ' · GEDRILLING</p>'
                 + '<div class="noprint" style="margin-top:16px"><button onclick="window.print()" style="background:#0b2447;color:#fff;border:none;padding:10px 18px;border-radius:8px;cursor:pointer">🖨️ Imprimer / PDF</button></div>'
                 + '</body></html>';
 
             try { if (window.geAiStashReport) window.geAiStashReport('Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')', html); } catch (e) {}
-            window._lastReportShare = { type: 'weekly-digest', year: year, week: week, from: from, to: to, reportType: wType, title: 'Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')', alerts: alerts.length };
+            window._lastReportShare = { type: 'weekly-digest', year: year, week: week, from: wr.from, to: wr.to, reportType: wType, title: 'Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')', alerts: alerts.length };
             var w = window.open('', '_blank');
             if (w) { w.document.open(); w.document.write(html); w.document.close(); }
             else alert('Autorisez les fenêtres pop-up pour afficher le bilan.');
         };
 
         // Résumé texte lisible d'un bilan hebdomadaire (pour la distribution en interne).
-        function geBuildDigestSummaryText(from, to, cfg) {
+        function geBuildDigestSummaryText(from, to, cfg, wType) {
+            var range = geWeeklyDataRange(from, to, wType); from = range.from; to = range.to;
             cfg = cfg || geLoadDigestConfig();
             var recs = (dailyDataRecords || []).filter(function(r) { return r && r.date && r.date >= from && r.date <= to; });
             var cur = (typeof getRevenueViewDisplayCurrency === 'function') ? getRevenueViewDisplayCurrency() : ((companyInfo && companyInfo.currency) || 'XOF');
             var lines = [];
+            if (geWeeklyDataNote(wType)) lines.push(geWeeklyDataNote(wType));
             if (cfg.sections.production) {
                 var m = recs.reduce(function(s, r) { return s + (parseFloat(_rpData(r).metersDrilled) || 0); }, 0);
                 var h = recs.reduce(function(s, r) { return s + (parseFloat(_rpData(r).hours) || 0); }, 0);
@@ -7869,7 +7882,7 @@
             if (cfg.sections.finance && typeof computeProfitabilityForRange === 'function') {
                 try { var r = computeProfitabilityForRange(from, to, null); lines.push('💰 Finance : revenu ' + formatCurrency(r.revenue, cur) + ', profit ' + formatCurrency(r.profit, cur) + ', marge ' + (r.margePct != null ? r.margePct.toFixed(1) + '%' : '—')); } catch (e) {}
             }
-            var alerts = computeOperationalAlerts(from, to, cfg);
+            var alerts = computeOperationalAlerts(from, to, cfg, wType);
             if (alerts.length) { lines.push('🔔 ' + alerts.length + ' alerte(s) :'); alerts.slice(0, 8).forEach(function(a) { lines.push('   • [' + a.cat + '] ' + a.msg); }); }
             else lines.push('🔔 Aucune alerte — seuils respectés.');
             return lines.join('\n');
@@ -7881,7 +7894,7 @@
             if (!recips.length) { alert('Ajoutez au moins un destinataire dans la configuration du bilan.'); return; }
             if (!(window.API && window.API.ReportDist)) { alert('Distribution indisponible.'); return; }
             if (typeof canPublishCompanyInfo === 'function' && !canPublishCompanyInfo()) { alert('Vous n\'avez pas le droit de distribuer des rapports.'); return; }
-            var summary = geBuildDigestSummaryText(from, to, cfg);
+            var summary = geBuildDigestSummaryText(from, to, cfg, type);
             var tLabel = ' (' + geWeeklyTypeShort(type) + ')';
             if (!confirm('Distribuer le bilan hebdomadaire S' + week + ' ' + year + tLabel + ' à :\n' + recips.join(', ') + ' ?')) return;
             window.API.ReportDist.create({
@@ -7916,7 +7929,7 @@
             var last = '';
             try { last = localStorage.getItem('ged_digest_last_week') || ''; } catch (e) {}
             if (last === key) return; // déjà traité
-            var alerts = computeOperationalAlerts(rg.from, rg.to, cfg);
+            var alerts = computeOperationalAlerts(rg.from, rg.to, cfg, type);
             geShowDigestBanner(iso.year, iso.week, rg.from, rg.to, alerts.length, type);
         }
         function _isoYearWeek(d) {
@@ -25252,7 +25265,9 @@
         // RAPPORT DE PÉRIODE (hebdomadaire au même format que le mensuel)
         //  - Agrégats partagés (mêmes règles que le mensuel ; aucune valeur inventée).
         // ============================================================
-        function geCollectPeriodReportData(startISO, endISO) {
+        function geCollectPeriodReportData(startISO, endISO, weeklyType) {
+            var range = geWeeklyDataRange(startISO, endISO, weeklyType);
+            startISO = range.from; endISO = range.to;
             var all = (typeof getDailyDataForSite === 'function') ? getDailyDataForSite() : (typeof dailyDataRecords !== 'undefined' ? dailyDataRecords : []);
             var records = (all || []).filter(function (r) { return r && r.date && !isDailyRecordIncompleteDraft(r) && r.date >= startISO && r.date <= endISO; });
             var tot = { prod: 0, reforeH: 0, reforeM: 0, flush: 0, fuel: 0, sched: 0, used: 0, prodH: 0, bdn: 0, stb: 0, gsa: 0, prd: 0, other: 0 };
@@ -25285,7 +25300,7 @@
         function buildWeeklyReportDocumentHtml(startISO, endISO, type) {
             var fmtFr = function (s) { var p = String(s).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
             var periodLabel = 'semaine du ' + fmtFr(startISO) + ' au ' + fmtFr(endISO) + (type ? ' — rapport ' + geWeeklyTypeShort(type) : '');
-            var data = geCollectPeriodReportData(startISO, endISO);
+            var data = geCollectPeriodReportData(startISO, endISO, type);
             var records = data.records, tot = data.tot, byMachine = data.byMachine, byDay = data.byDay;
             var nbDays = data.nbDays, holeCount = data.holeCount, mMech = data.mMech, mUoa = data.mUoa, rend = data.rend;
             var companyName = getReportBrandSubscriberName();
@@ -25322,7 +25337,7 @@
                 for (var dd = new Date(dstart.getTime()); dd <= dend; dd.setDate(dd.getDate() + 1)) {
                     var ds = dd.toISOString().slice(0, 10);
                     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
-                    realArr.push(parseFloat((byDay[ds] || 0).toFixed(1)));
+                    realArr.push(geWeeklyGoalExcluded(ds, type) ? null : parseFloat((byDay[ds] || 0).toFixed(1)));
                     planArr.push(goalDay != null && !geWeeklyGoalExcluded(ds, type) ? goalDay : null);
                 }
             }
@@ -25363,7 +25378,7 @@
                 '<div class="ge-brand-bottom"><img src="' + resolveStaticAssetUrl('ge-logo.png') + '" alt="GOOD ENGINEERS" class="ge-brand-logo"></div>' +
                 '<nav class="print-tools" aria-label="Actions du rapport"><button type="button" onclick="window.print()">Imprimer / Enregistrer en PDF</button><button type="button" onclick="window.close()">Fermer</button></nav>' +
                 '<main class="daily-sheet">' +
-                '<header>' + buildReportStandardEnteteHtml('RAPPORT HEBDOMADAIRE DE PRODUCTION', records, metaRows) + '<p class="daily-report-audience">BILAN DE LA SEMAINE — ' + escapeHtmlReportCell(periodLabel) + '</p></header>' +
+                '<header>' + buildReportStandardEnteteHtml('RAPPORT HEBDOMADAIRE DE PRODUCTION', records, metaRows) + '<p class="daily-report-audience">BILAN DE LA SEMAINE — ' + escapeHtmlReportCell(periodLabel) + '</p><p class="daily-table-note">' + geWeeklyDataNote(type) + '</p></header>' +
                 sec('INDICATEURS CLÉS DE LA SEMAINE', bandeau + (mt ? '' : '<p class="daily-table-note">Aucun target saisi — renseignez le target mensuel via « 🎯 Targets mensuels » pour comparer à l\'objectif.</p>')) +
                 (chartHtml ? sec('Production journalière vs objectif', chartHtml) : '') +
                 sec('Production &amp; performance par machine', machTable) +
@@ -25379,7 +25394,7 @@
             if (!isoWeek || isoWeek.indexOf('-W') < 0) return '';
             var p = isoWeek.split('-W'); var r = geWeekRangeFromISOWeek(parseInt(p[0], 10), parseInt(p[1], 10), type);
             var fr = function (x) { var q = x.split('-'); return q[2] + '/' + q[1] + '/' + q[0]; };
-            return geWeeklyTypeLabel(type) + ' : du ' + fr(r.from) + ' au ' + fr(r.to);
+            return geWeeklyTypeLabel(type) + ' : du ' + fr(r.from) + ' au ' + fr(r.to) + (type === 'provisoire' ? ' — ' + geWeeklyDataNote(type) : '');
         }
         window.geUpdateWeeklyRangeHint = function (weekId, typeId, hintId) {
             var w = document.getElementById(weekId), h = document.getElementById(hintId);
@@ -25408,7 +25423,7 @@
 
         // ---- Export PowerPoint d'un rapport de PÉRIODE (mensuel ou hebdo) ----
         function geBuildPeriodReportPptx(opts) {
-            var data = geCollectPeriodReportData(opts.startISO, opts.endISO);
+            var data = geCollectPeriodReportData(opts.startISO, opts.endISO, opts.weeklyType);
             var records = data.records, tot = data.tot, byMachine = data.byMachine;
             var pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
             // Charte GOOD ENGINEERS
@@ -25429,7 +25444,7 @@
                 for (var dd = new Date(dstart.getTime()); dd <= dend; dd.setDate(dd.getDate() + 1)) {
                     var ds = dd.toISOString().slice(0, 10);
                     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
-                    realArr.push(parseFloat((data.byDay[ds] || 0).toFixed(1)));
+                    realArr.push(geWeeklyGoalExcluded(ds, opts.weeklyType) ? null : parseFloat((data.byDay[ds] || 0).toFixed(1)));
                     planArr.push(goalDay != null && !(opts.weeklyType && geWeeklyGoalExcluded(ds, opts.weeklyType)) ? goalDay : null);
                 }
             }
@@ -25463,6 +25478,7 @@
             s1.addShape(pptx.ShapeType.line, { x: 0.75, y: 3.75, w: 4.5, h: 0, line: { color: AMBER, width: 3 } });
             s1.addText(opts.periodLabel, { x: 0.72, y: 3.95, w: 12, h: 0.5, fontSize: 18, color: AMBER });
             s1.addText((projectLabel || '') , { x: 0.72, y: 4.5, w: 12, h: 0.4, fontSize: 14, color: 'C7D2FE' });
+            if (opts.weeklyType === 'provisoire') s1.addText(geWeeklyDataNote(opts.weeklyType), { x: 0.72, y: 4.95, w: 12, h: 0.3, fontSize: 11, color: 'C7D2FE' });
             // bandeau KPI hero
             var hero = [
                 ['PRODUCTION RÉALISÉE', dec(tot.prod) + ' m'],
@@ -25479,7 +25495,7 @@
             // ===== 2 — SYNTHÈSE EXÉCUTIVE =====
             var s2 = pptx.addSlide(); band(s2, 'Synthèse exécutive', 'Bilan ' + opts.periodWord + ' · ' + opts.periodLabel);
             tile(s2, 0.55, 1.35, 2.95, 1.35, 'Production', dec(tot.prod) + ' m', data.nbDays + ' j produits', BLUE);
-            tile(s2, 3.62, 1.35, 2.95, 1.35, 'Objectif', goalPeriod != null ? dec(goalPeriod) + ' m' : 'Non renseigné', goalDay != null ? dec(goalDay) + ' m/jour' : '', AMBER);
+            tile(s2, 3.62, 1.35, 2.95, 1.35, 'Objectif', goalPeriod != null ? dec(goalPeriod) + ' m' : 'Non renseigné', goalDay != null ? dec(goalDay) + ' m/jour' + (opts.weeklyType ? ' × ' + geWeeklyGoalDays(opts.startISO, opts.endISO, opts.weeklyType) + ' j' : '') : '', AMBER);
             tile(s2, 6.69, 1.35, 2.95, 1.35, 'Écart objectif', varP != null ? ((varP >= 0 ? '+' : '−') + dec(Math.abs(varP)) + ' m') : 'N/A', goalPeriod != null ? ('objectif ' + dec(goalPeriod) + ' m') : 'production − objectif', varP == null ? INK : (varP >= 0 ? GREEN : RED));
             tile(s2, 9.76, 1.35, 3.02, 1.35, 'Rendement', data.rend != null ? dec(data.rend, 2) + ' m/h' : 'N/A', data.holeCount + ' trous', '7C3AED');
             // mini-graphe production vs objectif
