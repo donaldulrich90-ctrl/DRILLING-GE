@@ -13,15 +13,20 @@ const { evaluateAlerts } = require('./alert-evaluator');
  * @returns {Promise<{summary:object, html:string}>}
  */
 async function generateWeeklyReport(db, enterpriseId, weekStart, weekEnd, reportType = 'final') {
+    // Conserver la période d'affichage samedi → vendredi, mais compter les mêmes
+    // six premiers jours que le final : dimanche → vendredi.
+    const start = new Date(weekStart + 'T00:00:00Z');
+    if (reportType === 'provisoire' && start.getUTCDay() === 6) start.setUTCDate(start.getUTCDate() + 1);
+    const dataStart = start.toISOString().slice(0, 10);
     const [production, maintenance, stock, finance, alerts] = await Promise.all([
-        collectProduction(db, enterpriseId, weekStart, weekEnd),
-        collectMaintenance(db, enterpriseId, weekStart, weekEnd),
+        collectProduction(db, enterpriseId, dataStart, weekEnd),
+        collectMaintenance(db, enterpriseId, dataStart, weekEnd),
         collectStock(db, enterpriseId),
-        collectFinance(db, enterpriseId, weekStart, weekEnd),
+        collectFinance(db, enterpriseId, dataStart, weekEnd),
         evaluateAlerts(db, enterpriseId)
     ]);
 
-    const summary = { weekStart, weekEnd, reportType, production, maintenance, stock, finance, alerts };
+    const summary = { weekStart, weekEnd, reportType, dataStart, production, maintenance, stock, finance, alerts };
     const html = renderHtml(summary);
     return { summary, html };
 }
@@ -209,6 +214,7 @@ function renderHtml(s) {
     <div style="font-size:14px;color:#cfe0d6;margin-top:4px;">
       Rapport hebdomadaire ${typeLabel} · ${fmtDate(weekStart)} au ${fmtDate(weekEnd)}
     </div>
+    ${s.reportType === 'provisoire' ? `<div style="font-size:13px;color:#cfe0d6;margin-top:6px;">Données du ${fmtDate(s.dataStart)} au ${fmtDate(weekEnd)} : dimanche → vendredi (6 j), samedi de début de période exclu.</div>` : ''}
     <div style="margin-top:10px;">${alertBadge}</div>
   </div>
 
