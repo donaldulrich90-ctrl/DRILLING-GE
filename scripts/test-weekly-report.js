@@ -52,7 +52,7 @@ const ctx = vm.createContext({
 const names = ['_digestAddDays', 'geWeeklyGoalExcluded', 'geWeeklyGoalDays', 'geWeeklyDataRange',
     'geWeeklyDataNote', 'geWeeklyTypeShort', 'geCollectPeriodReportData',
     'buildWeeklyReportDocumentHtml', 'geBuildPeriodReportPptx',
-    'computeOperationalAlerts', 'geBuildDigestSummaryText'];
+    'computeOperationalAlerts', 'geBuildDigestSummaryText', 'geFleetUoa', 'geFleetUoaNote'];
 vm.runInContext(names.map(name => declaration(name)).join('\n'), ctx);
 
 const provisional = ctx.geCollectPeriodReportData('2026-11-21', '2026-11-27', 'provisoire');
@@ -153,3 +153,17 @@ async function checkServer(type, start, end) {
     await checkServer('final', '2026-11-22', '2026-11-28');
     console.log('Weekly reports: provisional 6 days, final 7 days, PDF/PPTX, alerts and server OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+// UoA sur la base des foreuses planifiées : heures de marche ÷ (foreuses planifiées × 24 h × jours − pannes).
+ctx.getMonthlyTargetForDate = () => ({ metersDay: 100, rigs: 6 });
+ctx.dailyDataRecords = records;
+const uoaFinal = ctx.geCollectPeriodReportData('2026-11-22', '2026-11-28', 'final');
+assert.equal(uoaFinal.uoaInfo.basis, 'planifiees');
+assert.equal(uoaFinal.uoaInfo.days, 7);
+assert.ok(Math.abs(uoaFinal.mUoa - 70 / (6 * 24 * 7 - 7) * 100) < 1e-9, 'UoA final sur 6 foreuses planifiées');
+const uoaProv = ctx.geCollectPeriodReportData('2026-11-21', '2026-11-27', 'provisoire');
+assert.equal(uoaProv.uoaInfo.days, 6, 'UoA provisoire sur dimanche → vendredi');
+assert.ok(Math.abs(uoaProv.mUoa - 60 / (6 * 24 * 6 - 6) * 100) < 1e-9);
+ctx.getMonthlyTargetForDate = () => ({ metersDay: 100 });
+assert.equal(ctx.geCollectPeriodReportData('2026-11-22', '2026-11-28', 'final').mUoa, 80, 'sans foreuses planifiées : ancien calcul');
+console.log('UoA basée sur les foreuses planifiées OK');

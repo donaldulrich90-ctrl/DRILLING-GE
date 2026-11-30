@@ -23634,7 +23634,7 @@
                 if (n) obsList.push({ machine: r.machineId ? String(r.machineId) : '—', lieu: data.location ? String(data.location) : '', note: n });
             });
             var totalStops = agg.bdn + agg.stb + agg.gsa + agg.prd + agg.other;
-            var dispo = sMech > 0 ? wMech / sMech : null, uoa = sUoa > 0 ? wUoa / sUoa : null, rendement = agg.usedHours > 0 ? agg.production / agg.usedHours : null;
+            var dispo = sMech > 0 ? wMech / sMech : null, uoa = geFleetUoa(records, date, date, sUoa > 0 ? wUoa / sUoa : null).uoa, rendement = agg.usedHours > 0 ? agg.production / agg.usedHours : null;
             var planned = getReportPlannedProduction(date, records); var goal = planned && planned.value; var rate = (goal != null && goal > 0) ? agg.production / goal * 100 : null;
             var parked = (drills || []).filter(function (d) { return d.status && d.status !== 'EN FORAGE'; });
             var nbZones = Object.keys(zones).length, nbHoles = Object.keys(holesMap).length;
@@ -24145,7 +24145,7 @@
                 };
             }).sort(function (a, b) { return (b.production - a.production) || String(a.id).localeCompare(String(b.id), 'fr', { numeric: true }); });
             totals.mechAvail = wAvail.h > 0 ? wAvail.sum / wAvail.h : null;
-            totals.uoa = wUoa.h > 0 ? wUoa.sum / wUoa.h : null;
+            totals.uoa = geFleetUoa(records, date, date, wUoa.h > 0 ? wUoa.sum / wUoa.h : null).uoa; // base : foreuses planifiées
             totals.lpm = (totals.production > 0 && totals.fuel > 0) ? totals.fuel / totals.production : null;
             totals.totalStops = totals.bdn + totals.stb + totals.gsa + totals.prd + totals.other;
 
@@ -25174,7 +25174,11 @@
             });
             var nbDays = Object.keys(daysSet).length;
             var holeCount = holesManual + Object.keys(holeSet).length;
-            var mMech = sMech > 0 ? wMech / sMech : null, mUoa = sUoa > 0 ? wUoa / sUoa : null, mEff = sEff > 0 ? wEff / sEff : null;
+            var mMech = sMech > 0 ? wMech / sMech : null, mEff = sEff > 0 ? wEff / sEff : null;
+            // UoA sur la base des foreuses planifiées, jusqu'au dernier jour saisi du mois.
+            var lastDataDay = records.reduce(function (mx, r) { var dk = String(r.date || '').slice(0, 10); return dk > mx ? dk : mx; }, '');
+            var uoaInfo = geFleetUoa(records, range.start, (lastDataDay && lastDataDay < range.end) ? lastDataDay : range.end, sUoa > 0 ? wUoa / sUoa : null);
+            var mUoa = uoaInfo.uoa;
             var rend = tot.used > 0 ? tot.prod / tot.used : null;
             var goalMonth = (mt && mt.metersMonth != null && isFinite(parseFloat(mt.metersMonth))) ? parseFloat(mt.metersMonth) : null;
             var goalDay = (mt && mt.metersDay != null && isFinite(parseFloat(mt.metersDay))) ? parseFloat(mt.metersDay) : ((typeof companyInfo !== 'undefined' && companyInfo && parseFloat(companyInfo.dailyMetersObjective) > 0) ? parseFloat(companyInfo.dailyMetersObjective) : null);
@@ -25196,7 +25200,7 @@
                 card('Jours avec production', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
                 card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
                 card('Dispo. mécanique', pctCmp(mMech, mt ? mt.availPct : null), '#1e40af', '') +
-                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', '') +
+                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', geFleetUoaNote(uoaInfo)) +
                 card('Reforage', dec(tot.reforeH) + ' h', '#7c3aed', tot.reforeM > 0 ? dec(tot.reforeM) + ' m' : 'facturé à l\'heure') +
                 card('Trous forés', String(holeCount), '#0f766e', 'sur le mois') +
                 '</div>';
@@ -25292,7 +25296,8 @@
             });
             return { records: records, tot: tot, byDay: byDay, byMachine: byMachine, nbDays: Object.keys(daysSet).length,
                 holeCount: holesManual + Object.keys(holeSet).length,
-                mMech: sMech > 0 ? wMech / sMech : null, mUoa: sUoa > 0 ? wUoa / sUoa : null,
+                mMech: sMech > 0 ? wMech / sMech : null, mUoa: geFleetUoa(records, startISO, endISO, sUoa > 0 ? wUoa / sUoa : null).uoa,
+                uoaInfo: geFleetUoa(records, startISO, endISO, sUoa > 0 ? wUoa / sUoa : null),
                 rend: tot.used > 0 ? tot.prod / tot.used : null };
         }
 
@@ -25302,7 +25307,7 @@
             var periodLabel = 'semaine du ' + fmtFr(startISO) + ' au ' + fmtFr(endISO) + (type ? ' — rapport ' + geWeeklyTypeShort(type) : '');
             var data = geCollectPeriodReportData(startISO, endISO, type);
             var records = data.records, tot = data.tot, byMachine = data.byMachine, byDay = data.byDay;
-            var nbDays = data.nbDays, holeCount = data.holeCount, mMech = data.mMech, mUoa = data.mUoa, rend = data.rend;
+            var nbDays = data.nbDays, holeCount = data.holeCount, mMech = data.mMech, mUoa = data.mUoa, rend = data.rend, uoaInfo = data.uoaInfo;
             var companyName = getReportBrandSubscriberName();
             var projectLabel = getReportProjectLabel(records);
             var mt = (typeof getMonthlyTargetForDate === 'function') ? getMonthlyTargetForDate(startISO) : null;
@@ -25327,7 +25332,7 @@
                 card('Jours avec production', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
                 card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
                 card('Dispo. mécanique', pctCmp(mMech, mt ? mt.availPct : null), '#1e40af', '') +
-                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', '') +
+                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', geFleetUoaNote(uoaInfo)) +
                 card('Reforage', dec(tot.reforeH) + ' h', '#7c3aed', tot.reforeM > 0 ? dec(tot.reforeM) + ' m' : 'facturé à l\'heure') +
                 card('Trous forés', String(holeCount), '#0f766e', 'sur la semaine') +
                 '</div>';
@@ -25801,7 +25806,7 @@
             });
             var totalStops = agg.bdn + agg.stb + agg.gsa + agg.prd + agg.other;
             var dispo = sMech > 0 ? (wMech / sMech) : null;
-            var uoa = sUoa > 0 ? (wUoa / sUoa) : null;
+            var uoa = geFleetUoa(records, date, date, sUoa > 0 ? (wUoa / sUoa) : null).uoa; // base : foreuses planifiées
             var rendement = agg.usedHours > 0 ? agg.production / agg.usedHours : null;
             var nbMachines = Object.keys(machinesActive).length;
             var nbZones = Object.keys(zones).length;
@@ -30626,6 +30631,48 @@
             return '';
         }
         function _rpData(r) { var d = r.data || {}; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = {}; } } return d; }
+
+        // ── UoA de la flotte sur la base des FOREUSES PLANIFIÉES (targets mensuels « Foreuses planifiées ») ──
+        // UoA = heures de marche ÷ (foreuses planifiées × 24 h × jours − heures de panne BDN) × 100.
+        // Une foreuse planifiée sans saisie compte comme disponible et non utilisée.
+        // Période limitée à aujourd'hui (pas de capacité pour les jours à venir).
+        // Si le nombre de foreuses planifiées n'est pas renseigné pour un des jours : on garde
+        // l'ancien calcul (moyenne pondérée des postes saisis), passé en « fallback ».
+        function geFleetUoa(records, fromStr, toStr, fallback) {
+            var res = { uoa: fallback, basis: 'postes', rigs: null, days: 0, capacityH: 0, bdnH: 0, usedH: 0 };
+            fromStr = String(fromStr || '').slice(0, 10); toStr = String(toStr || '').slice(0, 10);
+            if (fromStr.length !== 10 || toStr.length !== 10 || typeof getMonthlyTargetForDate !== 'function' || typeof _digestAddDays !== 'function') return res;
+            var today = (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(new Date()) : new Date().toISOString().slice(0, 10);
+            if (toStr > today) toStr = today;
+            if (toStr < fromStr) return res;
+            var cap = 0, days = 0, rigsSeen = {};
+            for (var d = fromStr; d <= toStr && days < 400; d = _digestAddDays(d, 1)) {
+                var mt = getMonthlyTargetForDate(d);
+                var rg = mt && mt.rigs != null && mt.rigs !== '' ? parseFloat(mt.rigs) : NaN;
+                if (!(rg > 0)) return res; // foreuses planifiées non renseignées → ancien calcul
+                cap += rg * 24; days++; rigsSeen[rg] = true;
+            }
+            var used = 0, bdn = 0;
+            (records || []).forEach(function (r) {
+                if (!r || (typeof isDailyRecordIncompleteDraft === 'function' && isDailyRecordIncompleteDraft(r))) return;
+                var dk = String(r.date || '').slice(0, 10);
+                if (dk < fromStr || dk > toStr) return;
+                var m = computeOperationalReportMetrics(_rpData(r));
+                used += parseFloat(m.usedHours) || 0; bdn += parseFloat(m.bdn) || 0;
+            });
+            var rk = Object.keys(rigsSeen);
+            res.basis = 'planifiees'; res.rigs = rk.length === 1 ? parseFloat(rk[0]) : null; res.days = days;
+            res.capacityH = cap; res.bdnH = bdn; res.usedH = used;
+            var denom = cap - bdn;
+            res.uoa = denom > 0 ? used / denom * 100 : null;
+            return res;
+        }
+        // Sous-titre explicatif de la carte UoA.
+        function geFleetUoaNote(info) {
+            if (!info || info.basis !== 'planifiees') return 'sur les postes saisis (foreuses planifiées non renseignées)';
+            var n = function (v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
+            return n(info.usedH) + ' h ÷ (' + (info.rigs != null ? info.rigs + ' foreuses planifiées' : 'foreuses planifiées') + ' × 24 h × ' + info.days + ' j − ' + n(info.bdnH) + ' h de panne)';
+        }
         function _rpMachineName(r) { var drill = findDrillByMachineId(r.machineId); return drill ? drill.id : r.machineId; }
 
         // Tableau de productivité par machine/poste : mètres nouveaux, heures
@@ -30660,7 +30707,7 @@
             rowList.sort(function(a, b) { return b.prod - a.prod; });
             var rows = rowList.map(function(x) { return x.html; }).join('');
             var tRend = tUsed > 0 ? tProd / tUsed : null;
-            var mMech = sMech > 0 ? wMech / sMech : null, mUoa = sUoa > 0 ? wUoa / sUoa : null, mEff = sEff > 0 ? wEff / sEff : null;
+            var mMech = sMech > 0 ? wMech / sMech : null, mUoa = geFleetUoa(records, reportDate, reportDate, sUoa > 0 ? wUoa / sUoa : null).uoa, mEff = sEff > 0 ? wEff / sEff : null;
             var pctT = function(v) { return (v == null || isNaN(v)) ? 'N/A' : dec(v) + ' %'; };
             var planned = getReportPlannedProduction(reportDate, records);
             var goal = planned && planned.value;
