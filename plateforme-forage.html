@@ -7658,6 +7658,39 @@
         // (son target n'est pas ajouté) → objectif sur dimanche → vendredi (6 j). Final : tous les jours.
         function geWeeklyGoalExcluded(dateStr, type) { if (type !== 'provisoire') return false; var p = String(dateStr).slice(0, 10).split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() === 6; }
         function geWeeklyGoalDays(fromStr, toStr, type) { var n = 0; for (var d = fromStr; d <= toStr; d = _digestAddDays(d, 1)) { if (!geWeeklyGoalExcluded(d, type)) n++; } return n; }
+        // Objectif journalier d'un jour donné = target m/jour du MOIS MINIER de ce jour (targets mensuels),
+        // à défaut l'objectif journalier général de l'entreprise ; null si rien n'est renseigné.
+        function geGoalDayFor(dateStr) {
+            var mt = (typeof getMonthlyTargetForDate === 'function') ? getMonthlyTargetForDate(dateStr) : null;
+            if (mt && mt.metersDay != null && mt.metersDay !== '' && isFinite(parseFloat(mt.metersDay))) return { value: parseFloat(mt.metersDay), ym: mt.ym || '' };
+            if (typeof companyInfo !== 'undefined' && companyInfo && parseFloat(companyInfo.dailyMetersObjective) > 0) return { value: parseFloat(companyInfo.dailyMetersObjective), ym: '' };
+            return null;
+        }
+        // Objectif d'une période jour par jour, chaque jour avec le target de son mois minier
+        // (une semaine à cheval sur deux mois prend les deux targets). Provisoire : samedi exclu.
+        // total = null si un jour compté n'a aucun objectif (on n'invente rien).
+        function geWeeklyGoalByMonth(fromStr, toStr, type) {
+            var res = { total: 0, days: 0, byDay: {}, parts: [], missing: false };
+            var idx = {};
+            for (var d = fromStr; d <= toStr; d = _digestAddDays(d, 1)) {
+                if (geWeeklyGoalExcluded(d, type)) { res.byDay[d] = null; continue; }
+                var g = geGoalDayFor(d);
+                if (!g) { res.missing = true; res.byDay[d] = null; continue; }
+                res.byDay[d] = g.value; res.total += g.value; res.days++;
+                var k = g.ym + '|' + g.value;
+                if (idx[k] == null) { idx[k] = res.parts.length; res.parts.push({ ym: g.ym, value: g.value, days: 0 }); }
+                res.parts[idx[k]].days++;
+            }
+            if (res.missing || res.days === 0) res.total = null;
+            return res;
+        }
+        // Libellé du calcul : « 1 855 m/jour × 6 j » ou « 1 855 × 3 j (2026-11) + 1 900 × 3 j (2026-12) ».
+        function geWeeklyGoalLabel(g) {
+            if (!g || !g.parts.length) return '';
+            var f = function (v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); };
+            if (g.parts.length === 1) return f(g.parts[0].value) + ' m/jour × ' + g.parts[0].days + ' j';
+            return g.parts.map(function (p) { return f(p.value) + ' × ' + p.days + ' j' + (p.ym ? ' (' + p.ym + ')' : ''); }).join(' + ');
+        }
         // Par défaut : provisoire le samedi (jour de la réunion), final les autres jours.
         function geDefaultWeeklyType(d) { return (d || new Date()).getDay() === 6 ? 'provisoire' : 'final'; }
         function geGetWeeklyType(selectId) { var el = document.getElementById(selectId); return (el && el.value === 'provisoire') ? 'provisoire' : (el ? 'final' : geDefaultWeeklyType()); }
@@ -25315,7 +25348,9 @@
             var nbCalDays = Math.round((new Date(endISO + 'T00:00:00') - new Date(startISO + 'T00:00:00')) / 86400000) + 1;
             var goalDay = (mt && mt.metersDay != null && isFinite(parseFloat(mt.metersDay))) ? parseFloat(mt.metersDay) : ((typeof companyInfo !== 'undefined' && companyInfo && parseFloat(companyInfo.dailyMetersObjective) > 0) ? parseFloat(companyInfo.dailyMetersObjective) : null);
             var goalDaysCount = type ? geWeeklyGoalDays(startISO, endISO, type) : nbCalDays; // provisoire : samedi exclu de l'objectif
-            var goalWeek = goalDay != null ? goalDay * goalDaysCount : null;
+            // Objectif jour par jour avec le target du mois minier de chaque jour.
+            var goalByMonth = geWeeklyGoalByMonth(startISO, endISO, type);
+            var goalWeek = goalByMonth.total;
             var varW = goalWeek != null ? tot.prod - goalWeek : null;
             var varWPct = (goalWeek != null && goalWeek > 0) ? (varW / goalWeek * 100) : null;
             function card(label, value, color, sub) {
@@ -25327,7 +25362,7 @@
             var pctCmp = function (v, target) { if (v == null) return 'Non renseigné'; var s = dec(v) + ' %'; if (target != null) s += ' / cible ' + dec(target) + ' %'; return s; };
             var bandeau = '<div class="report-kpi-grid">' +
                 card('Production réalisée', fmtM(tot.prod), '#1e40af', 'mètres nouveaux (semaine)') +
-                card('Objectif de la semaine', goalWeek != null ? fmtM(goalWeek) : 'Non renseigné', '#b45309', goalDay != null ? dec(goalDay) + ' m/jour × ' + goalDaysCount + ' j' + (type === 'provisoire' ? ' (dim. → ven., samedi non compté)' : '') : 'target mine') +
+                card('Objectif de la semaine', goalWeek != null ? fmtM(goalWeek) : 'Non renseigné', '#b45309', goalWeek != null ? geWeeklyGoalLabel(goalByMonth) + (type === 'provisoire' ? ' (dim. → ven., samedi non compté)' : '') : 'target mine') +
                 card('Écart (réel − objectif)', varW != null ? ((varW >= 0 ? '+' : '−') + dec(Math.abs(varW)) + ' m') : 'N/A', varW == null ? '#0f172a' : (varW >= 0 ? '#166534' : '#b91c1c'), 'sur la semaine') +
                 card('Jours avec production', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
                 card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
@@ -25343,13 +25378,13 @@
                     var ds = dd.toISOString().slice(0, 10);
                     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
                     realArr.push(geWeeklyGoalExcluded(ds, type) ? null : parseFloat((byDay[ds] || 0).toFixed(1)));
-                    planArr.push(goalDay != null && !geWeeklyGoalExcluded(ds, type) ? goalDay : null);
+                    planArr.push(goalByMonth.byDay[ds] != null ? goalByMonth.byDay[ds] : null);
                 }
             }
             var chartHtml = '';
             if (typeof reportChartToImg === 'function' && typeof Chart !== 'undefined' && labels.length) {
                 var ds2 = [{ type: 'bar', label: 'Réalisé/jour', data: realArr, backgroundColor: '#1e40af', borderRadius: 2, order: 2 }];
-                if (goalDay != null) ds2.push({ type: 'line', label: 'Objectif/jour', data: planArr, borderColor: '#ea580c', backgroundColor: '#ea580c', borderWidth: 2, pointRadius: 0, order: 1 });
+                if (planArr.some(function (v) { return v != null; })) ds2.push({ type: 'line', label: 'Objectif/jour', data: planArr, borderColor: '#ea580c', backgroundColor: '#ea580c', borderWidth: 2, pointRadius: 0, order: 1 });
                 var img = reportChartToImg({ type: 'bar', data: { labels: labels, datasets: ds2 }, options: { plugins: { legend: { display: true, labels: { color: '#334155', font: { size: 11 } } } }, scales: { y: { beginAtZero: true, ticks: { color: '#334155' }, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { ticks: { color: '#334155', font: { size: 10 } }, grid: { display: false } } } } }, 1300, 320);
                 if (img) chartHtml = '<div style="border:1px solid #e2e8f0;border-radius:6px;padding:10px;"><img src="' + img + '" alt="" style="width:100%;height:auto;display:block;"></div>';
             }
@@ -25450,7 +25485,7 @@
                     var ds = dd.toISOString().slice(0, 10);
                     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
                     realArr.push(geWeeklyGoalExcluded(ds, opts.weeklyType) ? null : parseFloat((data.byDay[ds] || 0).toFixed(1)));
-                    planArr.push(goalDay != null && !(opts.weeklyType && geWeeklyGoalExcluded(ds, opts.weeklyType)) ? goalDay : null);
+                    planArr.push(opts.goalByDay ? (opts.goalByDay[ds] != null ? opts.goalByDay[ds] : null) : (goalDay != null && !(opts.weeklyType && geWeeklyGoalExcluded(ds, opts.weeklyType)) ? goalDay : null));
                 }
             }
             function img(cfg, w, h) { try { return (typeof reportChartToImg === 'function') ? reportChartToImg(cfg, w, h) : ''; } catch (e) { return ''; } }
@@ -25612,8 +25647,8 @@
             var periodLabel = 'semaine du ' + fmtFr(rg.startISO) + ' au ' + fmtFr(rg.endISO) + ' — rapport ' + geWeeklyTypeShort(rg.type);
             var mt = (typeof getMonthlyTargetForDate === 'function') ? getMonthlyTargetForDate(rg.startISO) : null;
             var goalDay = (mt && mt.metersDay != null) ? parseFloat(mt.metersDay) : ((typeof companyInfo !== 'undefined' && companyInfo && parseFloat(companyInfo.dailyMetersObjective) > 0) ? parseFloat(companyInfo.dailyMetersObjective) : null);
-            var nbGoalDays = geWeeklyGoalDays(rg.startISO, rg.endISO, rg.type); // provisoire : samedi exclu de l'objectif
-            var opts = { startISO: rg.startISO, endISO: rg.endISO, weeklyType: rg.type, titleText: 'RAPPORT HEBDOMADAIRE DE PRODUCTION', periodLabel: periodLabel, periodWord: 'de la semaine', goalPeriod: goalDay != null ? goalDay * nbGoalDays : null, goalDay: goalDay, mt: mt, fileName: 'rapport-hebdomadaire-' + geWeeklyTypeShort(rg.type) + '-' + rg.startISO + '.pptx' };
+            var goalByMonth = geWeeklyGoalByMonth(rg.startISO, rg.endISO, rg.type); // target du mois minier de chaque jour ; provisoire : samedi exclu
+            var opts = { startISO: rg.startISO, endISO: rg.endISO, weeklyType: rg.type, goalByDay: goalByMonth.byDay, titleText: 'RAPPORT HEBDOMADAIRE DE PRODUCTION', periodLabel: periodLabel, periodWord: 'de la semaine', goalPeriod: goalByMonth.total, goalDay: goalDay, mt: mt, fileName: 'rapport-hebdomadaire-' + geWeeklyTypeShort(rg.type) + '-' + rg.startISO + '.pptx' };
             ensureReportPlanLoaded(function () {
                 loadVendorScript('vendor/pptxgen.bundle.js', 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js').then(function () {
                     try { geBuildPeriodReportPptx(opts); } catch (e) { alert('Export PowerPoint impossible : ' + (e && e.message ? e.message : e)); }
