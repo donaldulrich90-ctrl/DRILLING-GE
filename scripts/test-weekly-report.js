@@ -52,7 +52,7 @@ const ctx = vm.createContext({
 const names = ['_digestAddDays', 'geWeeklyGoalExcluded', 'geWeeklyGoalDays', 'geWeeklyDataRange',
     'geWeeklyDataNote', 'geWeeklyTypeShort', 'geCollectPeriodReportData',
     'buildWeeklyReportDocumentHtml', 'geBuildPeriodReportPptx',
-    'computeOperationalAlerts', 'geBuildDigestSummaryText', 'geFleetUoa', 'geFleetUoaNote'];
+    'computeOperationalAlerts', 'geBuildDigestSummaryText', 'geFleetUoa', 'geFleetUoaNote', 'geGoalDayFor', 'geWeeklyGoalByMonth', 'geWeeklyGoalLabel'];
 vm.runInContext(names.map(name => declaration(name)).join('\n'), ctx);
 
 const provisional = ctx.geCollectPeriodReportData('2026-11-21', '2026-11-27', 'provisoire');
@@ -167,3 +167,17 @@ assert.ok(Math.abs(uoaProv.mUoa - 60 / (6 * 24 * 6 - 6) * 100) < 1e-9);
 ctx.getMonthlyTargetForDate = () => ({ metersDay: 100 });
 assert.equal(ctx.geCollectPeriodReportData('2026-11-22', '2026-11-28', 'final').mUoa, 80, 'sans foreuses planifiées : ancien calcul');
 console.log('UoA basée sur les foreuses planifiées OK');
+
+// Objectif jour par jour avec le target du mois minier de chaque jour (semaine à cheval sur deux mois).
+ctx.getMonthlyTargetForDate = d => (d <= '2026-11-28' ? { ym: '2026-11', metersDay: 100 } : { ym: '2026-12', metersDay: 200 });
+const g = ctx.geWeeklyGoalByMonth('2026-11-22', '2026-11-28', 'final');
+assert.equal(g.total, 700);
+const g2 = ctx.geWeeklyGoalByMonth('2026-11-26', '2026-12-02', 'final');
+assert.equal(g2.total, 3 * 100 + 4 * 200, 'deux mois : chaque jour avec son target');
+assert.equal(ctx.geWeeklyGoalLabel(g2), '100 × 3 j (2026-11) + 200 × 4 j (2026-12)');
+const g3 = ctx.geWeeklyGoalByMonth('2026-11-28', '2026-12-04', 'provisoire');
+assert.equal(g3.days, 6, 'provisoire : samedi exclu');
+assert.equal(g3.total, 6 * 200);
+ctx.getMonthlyTargetForDate = d => (d <= '2026-11-28' ? { ym: '2026-11', metersDay: 100 } : null);
+assert.equal(ctx.geWeeklyGoalByMonth('2026-11-26', '2026-12-02', 'final').total, null, 'jour sans target : pas d objectif inventé');
+console.log('Objectif hebdo par mois minier OK');
