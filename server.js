@@ -117,6 +117,9 @@ const loginRateLimit = rateLimit({
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'plateforme-forage.html')));
 app.get('/plateforme-forage.html', (req, res) => res.sendFile(path.join(__dirname, 'plateforme-forage.html')));
 app.get('/api-client.js', (req, res) => res.sendFile(path.join(__dirname, 'api-client.js')));
+// Hors ligne : service worker (portée « / », jamais mis en cache par le navigateur) + manifeste
+app.get('/sw.js', (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript'); res.sendFile(path.join(__dirname, 'public', 'sw.js')); });
+app.get('/manifest.webmanifest', (req, res) => { res.type('application/manifest+json'); res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest')); });
 app.get('/i18n.js', (req, res) => res.sendFile(path.join(__dirname, 'i18n.js')));
 // Moniteur forage React (accès direct via /monitor)
 app.get('/monitor', (req, res) => res.sendFile(path.join(__dirname, 'dist', 'index.html')));

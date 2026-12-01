@@ -42,3 +42,22 @@ Les **saisies journalières** et les **patterns** (photos hachurées). La
 configuration (sites, fosses, foreuses, contrats, comptes) se fait en ligne et
 doit déjà exister des deux côtés — une saisie dont la foreuse n'existe pas dans
 l'entreprise cible est ignorée (sécurité anti-mélange entre entreprises).
+
+## 3. Hors ligne dans le navigateur (coupures de quelques heures)
+Sans installer de serveur sur le site : l'application en ligne continue de
+fonctionner sur le téléphone, la tablette ou l'ordinateur pendant une coupure.
+
+- **Lecture** : l'application et les dernières données reçues (par entreprise)
+  sont gardées sur l'appareil (`public/sw.js`). Un bandeau indique « Hors ligne ».
+- **Saisie** : la **saisie journalière** (`POST /api/daily-data`) et les modules
+  enregistrés par `module_state` (souterrain, HSE…) sont gardés sur l'appareil
+  puis envoyés automatiquement au retour du réseau (`GEOffline` dans
+  `api-client.js`). La saisie journalière est enregistrée par (foreuse, date,
+  poste) : la renvoyer ne crée jamais de doublon. Seule la dernière version
+  d'un même poste ou d'un même module est envoyée.
+- **Demande le réseau** : validation/soumission des postes, facturation,
+  comptes, stock, photos… (message clair si on essaie hors ligne).
+- Il faut s'être connecté une fois avec du réseau. Test : `node scripts/test-offline-queue.js`.
+
+Pour un site sans Internet pendant plusieurs jours : utiliser le mode 2
+(instance locale synchronisée).
