@@ -11,7 +11,11 @@
          n'est qu'un complément en ligne (classes générées dynamiquement). -->
     <link rel="stylesheet" href="vendor/tailwind.css">
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#1A0900">
+    <link rel="apple-touch-icon" href="/ged-icon-192.png">
     <script>
+        window.tailwind = window.tailwind || {}; // hors ligne sans le CDN : pas d'erreur
         tailwind.config = {
             theme: {
                 extend: {
@@ -34277,6 +34281,9 @@
                 }
                 markDailyEntryFormClean(saved);
                 applyDailyEntryAuditAndLockUi(saved);
+                if (saved && saved._offline) {
+                    setDailyEntrySaveStatus('Pas de réseau : saisie gardée sur l’appareil. Elle sera envoyée automatiquement au retour de la connexion.', 'saved');
+                }
                 updateDailyEntryDeleteButtonVisibility();
                 if (!isDraft) {
                     try {

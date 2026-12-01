@@ -22,6 +22,180 @@ function getApiBaseUrl() {
     return loc.origin + '/api';
 }
 
+// ============================================
+// HORS LIGNE — file d'attente des saisies (voir public/sw.js pour la lecture)
+// ============================================
+// Saisies gardées sur l'appareil sans réseau, puis renvoyées dans l'ordre :
+//   - POST /daily-data (saisie journalière d'un poste) : le serveur l'enregistre
+//     par (foreuse, date, poste) → renvoyer la même saisie ne crée jamais de doublon ;
+//   - PUT /module-state/<clé> (souterrain, HSE…) : seule la dernière version est envoyée.
+// Les autres actions (validation, facturation, comptes…) demandent le réseau.
+const GEOffline = (function () {
+    const DB = 'ged-offline';
+    const QUEUEABLE = [
+        { re: /^\/daily-data$/, method: 'POST' },
+        { re: /^\/module-state\/[^/]+$/, method: 'PUT' }
+    ];
+    let sending = false;
+    let cachedSeen = null;
+
+    function open() {
+        return new Promise((resolve, reject) => {
+            const r = indexedDB.open(DB, 1);
+            r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('queue')) r.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true }); };
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+        });
+    }
+    async function all() {
+        try {
+            const d = await open();
+            return await new Promise((res) => { const q = d.transaction('queue').objectStore('queue').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+        } catch (e) { return []; }
+    }
+    async function tx(fn) {
+        const d = await open();
+        return new Promise((res, rej) => { const t = d.transaction('queue', 'readwrite'); fn(t.objectStore('queue')); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+    }
+    function user() {
+        try { return (window.currentUser && (window.currentUser.username || window.currentUser.name)) || ''; } catch (e) { return ''; }
+    }
+    function groupKey(endpoint, data, entId) {
+        if (endpoint === '/daily-data' && data) {
+            const shift = (data.data && data.data.shift) || data.shift || '';
+            return 'daily|' + entId + '|' + data.machineId + '|' + data.date + '|' + shift;
+        }
+        return endpoint + '|' + entId;
+    }
+    function canQueue(endpoint, method) {
+        return typeof indexedDB !== 'undefined' && QUEUEABLE.some((q) => q.method === method && q.re.test(endpoint));
+    }
+    async function enqueue(endpoint, method, data, entId) {
+        const key = groupKey(endpoint, data, entId);
+        const items = await all();
+        const me = user();
+        await tx((st) => {
+            items.filter((x) => x.key === key && x.user === me).forEach((x) => st.delete(x.id)); // la nouvelle version remplace l'ancienne
+            st.add({ key, endpoint, method, data, entId: entId == null ? '' : String(entId), user: me, at: new Date().toISOString(), err: '' });
+        });
+        render();
+        if (endpoint === '/daily-data') {
+            return { id: (data && data.id != null) ? data.id : -Date.now(), message: 'Enregistré sur l’appareil (hors ligne)', _offline: true };
+        }
+        return { ok: true, _offline: true, updatedAt: new Date().toISOString() };
+    }
+    function noteResponse(resp) {
+        try {
+            const at = resp.headers.get('X-GE-Cached-At');
+            const fresh = !at || (Date.now() - new Date(at).getTime()) < 15000;
+            if (!fresh) { cachedSeen = at; render(); }
+        } catch (e) {}
+    }
+
+    let bar;
+    function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+    function stamp(iso) { try { return new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+    function label(x) {
+        if (x.endpoint === '/daily-data' && x.data) return 'Saisie ' + (x.data.date || '') + ' · ' + ((x.data.data && x.data.data.shift) || '') + ' · foreuse ' + (x.data.machineId || '');
+        return 'Module ' + decodeURIComponent(x.endpoint.replace('/module-state/', ''));
+    }
+    async function render() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const items = await all();
+        const me = user();
+        const mine = items.filter((x) => x.user === me);
+        const errs = mine.filter((x) => x.err);
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'ged-net-bar';
+            bar.setAttribute('role', 'status');
+            bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99998;display:none;max-width:92vw;background:#1A0900;color:#fff;border:1px solid rgba(245,184,0,.7);border-radius:10px;padding:10px 14px;font:600 13px Montserrat,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+            document.body.appendChild(bar);
+        }
+        let html = '';
+        if (!navigator.onLine) html += '<span style="color:#FF9A4D">● Hors ligne</span> — données affichées : dernières reçues' + (cachedSeen ? ' (' + esc(stamp(cachedSeen)) + ')' : '') + '. ';
+        else if (cachedSeen) html += '<span style="color:#FF9A4D">● Réseau lent</span> — certaines données datent du ' + esc(stamp(cachedSeen)) + '. ';
+        if (mine.length) {
+            html += '<b>' + mine.length + '</b> saisie(s) en attente d’envoi' + (errs.length ? ' dont <b style="color:#ff8a8a">' + errs.length + ' refusée(s)</b>' : '') +
+                ' · <a href="#" id="ged-q-show" style="color:#FFCE61">voir</a>' + (navigator.onLine ? ' · <a href="#" id="ged-q-send" style="color:#FFCE61">envoyer</a>' : '');
+        }
+        bar.innerHTML = html;
+        bar.style.display = html ? 'block' : 'none';
+        const s = document.getElementById('ged-q-send'); if (s) s.onclick = (e) => { e.preventDefault(); flush(true); };
+        const v = document.getElementById('ged-q-show'); if (v) v.onclick = (e) => { e.preventDefault(); showList(mine); };
+    }
+    function showList(items) {
+        const old = document.getElementById('ged-q-list'); if (old) old.remove();
+        const box = document.createElement('div');
+        box.id = 'ged-q-list';
+        box.style.cssText = 'position:fixed;inset:10vh 4vw auto 4vw;max-width:680px;margin:0 auto;z-index:99999;max-height:70vh;overflow:auto;background:#1A0900;color:#fff;border:1px solid rgba(245,184,0,.7);border-radius:12px;padding:16px;font:14px Montserrat,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,.6)';
+        const rows = items.map((x) => '<tr><td style="padding:6px 4px">' + esc(stamp(x.at)) + '</td><td style="padding:6px 4px">' + esc(label(x)) + '</td><td style="padding:6px 4px;color:' + (x.err ? '#ff8a8a' : '#ccc') + '">' + esc(x.err || 'en attente') + '</td>' +
+            '<td style="padding:6px 4px"><button data-id="' + x.id + '" style="background:none;border:1px solid #DC3545;color:#ff8a8a;border-radius:6px;padding:4px 8px;cursor:pointer">Abandonner</button></td></tr>').join('');
+        box.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:8px"><b style="font:700 18px Oswald,sans-serif;color:#F5B800">Saisies en attente d’envoi</b><span style="flex:1"></span><button id="ged-q-close" aria-label="Fermer" style="background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer">✕</button></div>' +
+            (rows ? '<table style="width:100%;border-collapse:collapse;font-size:13px">' + rows + '</table>' : '<p>Aucune.</p>') +
+            '<p style="color:#ccc;font-size:12px">Elles partent automatiquement au retour du réseau, dans l’ordre. « Refusée » : le serveur l’a rejetée (poste déjà soumis ou approuvé, droits…) — corrigez en ligne ou abandonnez.</p>';
+        document.body.appendChild(box);
+        document.getElementById('ged-q-close').onclick = () => box.remove();
+        box.querySelectorAll('button[data-id]').forEach((btn) => {
+            btn.onclick = async () => {
+                if (!confirm('Abandonner définitivement cette saisie ? Elle ne sera jamais envoyée.')) return;
+                await tx((st) => st.delete(Number(btn.getAttribute('data-id'))));
+                box.remove(); render();
+            };
+        });
+    }
+    async function flush(manual) {
+        if (sending || !navigator.onLine) return;
+        const me = user();
+        if (!me) return;
+        sending = true;
+        let sent = 0;
+        try {
+            const items = (await all()).filter((x) => x.user === me && (manual || !x.err));
+            for (const x of items) {
+                const headers = { 'Content-Type': 'application/json' };
+                if (x.entId) headers['X-Enterprise-Id'] = x.entId;
+                let r;
+                try {
+                    r = await fetch(getApiBaseUrl() + x.endpoint, { method: x.method, credentials: 'include', headers, body: JSON.stringify(x.data || {}) });
+                } catch (e) { break; }                                         // réseau reperdu
+                if (r.status === 401) { x.err = 'Reconnexion nécessaire'; await tx((st) => st.put(x)); break; }
+                if (r.ok) { sent++; await tx((st) => st.delete(x.id)); continue; }
+                const b = await r.json().catch(() => ({}));
+                x.err = 'Refusée : ' + (b.error || ('HTTP ' + r.status));
+                await tx((st) => st.put(x));
+            }
+        } finally {
+            sending = false;
+        }
+        if (sent) {
+            cachedSeen = null;
+            await render();
+            if (bar) {
+                bar.innerHTML = '✓ ' + sent + ' saisie(s) envoyée(s) au serveur. <a href="#" id="ged-q-reload" style="color:#FFCE61">Actualiser les données</a>';
+                bar.style.display = 'block';
+                const a = document.getElementById('ged-q-reload');
+                if (a) a.onclick = (e) => { e.preventDefault(); location.reload(); };
+            }
+        } else {
+            render();
+        }
+    }
+    function clearApiCache() {
+        try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'clear-api' }); } catch (e) {}
+    }
+    if (typeof window !== 'undefined') {
+        window.addEventListener('online', () => { cachedSeen = null; render(); flush(false); });
+        window.addEventListener('offline', render);
+        setInterval(() => flush(false), 60000);
+        window.addEventListener('load', () => { render(); setTimeout(() => flush(false), 3000); });
+        if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+            navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+        }
+    }
+    return { canQueue, enqueue, noteResponse, flush, render, pending: async () => (await all()).filter((x) => x.user === user()).length, clearApiCache };
+})();
+
 // Contexte entreprise (multi-tenant) - utilisé par l'administrateur général
 let currentEnterpriseId = null;
 
@@ -39,6 +213,7 @@ function setAuthToken(token) {
         try {
             if (token) localStorage.setItem('forage_session', '1');
             else localStorage.removeItem('forage_session');
+            if (typeof GEOffline !== 'undefined') GEOffline.clearApiCache();
         } catch (e) {}
     }
     // Effacer le cookie httpOnly côté serveur lors de la déconnexion
@@ -75,7 +250,21 @@ async function apiRequest(endpoint, method = 'GET', data = null, enterpriseId = 
         if (data) {
             options.body = JSON.stringify(data);
         }
-        const response = await fetch(`${getApiBaseUrl()}${endpoint}`, options);
+        let response;
+        try {
+            response = await fetch(`${getApiBaseUrl()}${endpoint}`, options);
+        } catch (netErr) {
+            // Pas de réseau : certaines saisies sont gardées sur l'appareil et renvoyées plus tard.
+            if (method !== 'GET' && typeof GEOffline !== 'undefined' && GEOffline.canQueue(endpoint, method)) {
+                return await GEOffline.enqueue(endpoint, method, data, entId);
+            }
+            const offErr = new Error(method === 'GET'
+                ? 'Pas de connexion au serveur et donnée pas encore enregistrée sur cet appareil.'
+                : 'Pas de connexion au serveur : cette action demande le réseau. Réessayez au retour de la connexion.');
+            offErr.offline = true;
+            throw offErr;
+        }
+        if (typeof GEOffline !== 'undefined') GEOffline.noteResponse(response);
         if (response.status === 401 && _isAuthenticated && endpoint !== '/auth/me') {
             setAuthToken(null);
         }
