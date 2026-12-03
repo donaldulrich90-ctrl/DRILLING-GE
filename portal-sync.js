@@ -6,7 +6,7 @@
  * N'échoue jamais la requête appelante. Nécessite PORTAIL_BASE_URL (défaut :
  * le Portail de production) et SERVICE_API_KEY (clé de service partagée).
  */
-const PORTAIL_BASE_URL = (process.env.PORTAIL_BASE_URL || 'https://geportail.duckdns.org').replace(/\/+$/, '');
+const PORTAIL_BASE_URL = (process.env.PORTAIL_BASE_URL || 'https://geportail.faeststore.com').replace(/\/+$/, '');
 const SERVICE_API_KEY = process.env.SERVICE_API_KEY || '';
 
 // Rôles plateforme : jamais recopiés vers une entreprise cliente du Portail.

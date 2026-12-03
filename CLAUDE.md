@@ -44,7 +44,7 @@ des mines et géologue, basé à **Ouagadougou (Burkina Faso)**.
 4. **Toujours rappeler à Donald de redéployer sur Coolify** après merge
    (bouton **Redeploy** de l'app, qui reconstruit depuis `main`). Voir `HANDOFF.md`
    pour les URLs Coolify, les apps et le déploiement.
-5. Après déploiement, **vérifier en ligne** sur https://gedrilling.duckdns.org
+5. Après déploiement, **vérifier en ligne** sur https://gedrilling.faeststore.com
    (penser au rechargement forcé Ctrl+Maj+R pour contourner le cache navigateur).
 
 ## 4. Déjà construit (ne pas refaire)
