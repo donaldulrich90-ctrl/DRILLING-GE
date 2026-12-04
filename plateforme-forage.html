@@ -32437,6 +32437,52 @@
             el.innerHTML = '<span class="text-slate-200">Saisie :</span> <strong class="text-white">' + escapeHtmlReportCell(dateTxt) + '</strong> · <span class="text-slate-200">Équipe :</span> <strong class="text-white">' + escapeHtmlReportCell(getShiftLabelForReport(sh)) + '</strong>';
         }
 
+        // ---- Saisies datées dans le futur (erreur de frappe) : bandeau de correction ----
+        function geFutureDailyRecords() {
+            var today = getLocalDateYYYYMMDD(new Date());
+            return (dailyDataRecords || []).filter(function(r) { return r && r.date && String(r.date) > today; })
+                .sort(function(a, b) { return String(a.date).localeCompare(String(b.date)); });
+        }
+        function geOpenDailyRecordForDateFix(id) {
+            var r = (dailyDataRecords || []).find(function(x) { return x.id != null && Number(x.id) === Number(id); });
+            if (!r) return;
+            var drill = findDrillByMachineId(r.machineId);
+            if (!drill) { alert('Foreuse introuvable pour cette saisie.'); return; }
+            showDailyEntryModal(drill.id);
+            var de = document.getElementById('dailyEntryDate');
+            if (de) de.value = r.date;
+            onDailyEntryContextChanged(true);
+            var sh = document.getElementById('dailyEntryShift');
+            if (sh) { sh.value = dailyRecordShiftKey(r); onDailyEntryContextChanged(true); }
+            updateDailyEntryModalSummary();
+            if (de) { de.focus(); try { de.showPicker && de.showPicker(); } catch (e) {} }
+            showDailyEntryError('Saisie datée du ' + String(r.date).split('-').reverse().join('/') +
+                ' (date future). Choisissez la bonne date ci-dessus puis enregistrez : la saisie sera déplacée, rien n’est perdu.');
+        }
+        function geRenderFutureDailyBanner() {
+            var list = currentUser ? geFutureDailyRecords() : [];
+            var box = document.getElementById('geFutureDailyBanner');
+            if (!list.length) { if (box) box.remove(); return; }
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'geFutureDailyBanner';
+                box.setAttribute('role', 'alert');
+                box.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9990;max-width:94vw;background:#7f1d1d;color:#fff;border:1px solid #fca5a5;border-radius:10px;padding:10px 14px;font:600 13px Montserrat,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+                document.body.appendChild(box);
+            }
+            var canFix = typeof canEnterDailyData === 'function' && canEnterDailyData();
+            box.innerHTML = '⚠ ' + list.length + ' saisie(s) datée(s) dans le futur faussent les totaux : ' +
+                list.slice(0, 5).map(function(r) {
+                    var d = findDrillByMachineId(r.machineId);
+                    var lbl = (d && (d.name || d.id)) || r.machineId;
+                    var txt = escapeHtmlReportCell(String(r.date).split('-').reverse().join('/') + ' · ' + lbl + ' · ' + getShiftLabelForReport(dailyRecordShiftKey(r)));
+                    return canFix && r.id != null
+                        ? '<a href="#" onclick="geOpenDailyRecordForDateFix(' + Number(r.id) + ');return false;" style="color:#fde68a;text-decoration:underline;margin-left:8px">' + txt + ' — corriger</a>'
+                        : '<span style="margin-left:8px">' + txt + '</span>';
+                }).join('') + (list.length > 5 ? ' …' : '') + (canFix ? '' : ' · Demandez à un ingénieur de corriger la date.');
+        }
+        setInterval(function() { try { geRenderFutureDailyBanner(); } catch (e) {} }, 15000);
+
         function showDailyEntryModalFromResources(drillId) {
             var rd = document.getElementById('resourcesDailyEntryDate');
             var dateVal = (rd && rd.value) ? rd.value : new Date().toISOString().split('T')[0];
@@ -34034,6 +34080,20 @@
             var machineIdRaw = dailyEntryText('dailyEntryMachineId');
             if (!date || !machineIdRaw) {
                 showDailyEntryError('Choisissez une date et une machine pour pré-enregistrer ce poste.');
+                return null;
+            }
+            // Contrôle de la date : jamais dans le futur ; confirmation si elle est ancienne.
+            var todayLocal = getLocalDateYYYYMMDD(new Date());
+            var dateFr = date.split('-').reverse().join('/');
+            if (date > todayLocal) {
+                showDailyEntryError('La date du poste (' + dateFr + ') est dans le futur : aujourd’hui nous sommes le ' +
+                    todayLocal.split('-').reverse().join('/') + '. Vérifiez le jour, le mois et l’année.');
+                return null;
+            }
+            var ageDays = Math.round((new Date(todayLocal + 'T00:00:00') - new Date(date + 'T00:00:00')) / 86400000);
+            var dateUnchanged = dailyEntryLoadedContext && dailyEntryLoadedContext.date === date && dailyEntryEditingRecordId != null;
+            if (ageDays > 7 && !dateUnchanged &&
+                !confirm('Attention : ce poste est daté du ' + dateFr + ', il y a ' + ageDays + ' jours.\n\nConfirmez-vous cette date ?')) {
                 return null;
             }
 
