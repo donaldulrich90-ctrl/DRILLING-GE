@@ -67,8 +67,19 @@ const GEOffline = (function () {
         }
         return endpoint + '|' + entId;
     }
+    let suspended = 0;
     function canQueue(endpoint, method) {
+        if (suspended > 0) return false;     // synchronisation automatique : jamais mise en file
         return typeof indexedDB !== 'undefined' && QUEUEABLE.some((q) => q.method === method && q.re.test(endpoint));
+    }
+    // Exécute fn sans mise en file hors ligne (renvois automatiques de l'application).
+    async function withoutQueue(fn) {
+        suspended++;
+        try { return await fn(); } finally { suspended--; }
+    }
+    function sameData(a, b) {
+        const norm = (o) => JSON.stringify(o == null ? {} : o, Object.keys(o || {}).sort());
+        try { return norm(typeof a === 'string' ? JSON.parse(a) : a) === norm(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { return false; }
     }
     async function enqueue(endpoint, method, data, entId) {
         const key = groupKey(endpoint, data, entId);
@@ -133,9 +144,17 @@ const GEOffline = (function () {
             '<td style="padding:6px 4px"><button data-id="' + x.id + '" style="background:none;border:1px solid #DC3545;color:#ff8a8a;border-radius:6px;padding:4px 8px;cursor:pointer">Abandonner</button></td></tr>').join('');
         box.innerHTML = '<div style="display:flex;align-items:center;margin-bottom:8px"><b style="font:700 18px Oswald,sans-serif;color:#F5B800">Saisies en attente d’envoi</b><span style="flex:1"></span><button id="ged-q-close" aria-label="Fermer" style="background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer">✕</button></div>' +
             (rows ? '<table style="width:100%;border-collapse:collapse;font-size:13px">' + rows + '</table>' : '<p>Aucune.</p>') +
+            (items.some((x) => x.err) ? '<p><button id="ged-q-dropall" style="background:none;border:1px solid #DC3545;color:#ff8a8a;border-radius:6px;padding:6px 10px;cursor:pointer;font-weight:700">Abandonner toutes les saisies refusées</button></p>' : '') +
             '<p style="color:#ccc;font-size:12px">Elles partent automatiquement au retour du réseau, dans l’ordre. « Refusée » : le serveur l’a rejetée (poste déjà soumis ou approuvé, droits…) — corrigez en ligne ou abandonnez.</p>';
         document.body.appendChild(box);
         document.getElementById('ged-q-close').onclick = () => box.remove();
+        const da = document.getElementById('ged-q-dropall');
+        if (da) da.onclick = async () => {
+            const errs = items.filter((x) => x.err);
+            if (!confirm('Abandonner les ' + errs.length + ' saisie(s) refusée(s) ? Elles ne seront jamais envoyées.')) return;
+            await tx((st) => errs.forEach((x) => st.delete(x.id)));
+            box.remove(); render();
+        };
         box.querySelectorAll('button[data-id]').forEach((btn) => {
             btn.onclick = async () => {
                 if (!confirm('Abandonner définitivement cette saisie ? Elle ne sera jamais envoyée.')) return;
@@ -149,7 +168,7 @@ const GEOffline = (function () {
         const me = user();
         if (!me) return;
         sending = true;
-        let sent = 0;
+        let sent = 0, dupes = 0;
         try {
             const items = (await all()).filter((x) => x.user === me && (manual || !x.err));
             for (const x of items) {
@@ -162,11 +181,32 @@ const GEOffline = (function () {
                 if (r.status === 401) { x.err = 'Reconnexion nécessaire'; await tx((st) => st.put(x)); break; }
                 if (r.ok) { sent++; await tx((st) => st.delete(x.id)); continue; }
                 const b = await r.json().catch(() => ({}));
+                if (r.status === 409 && x.endpoint === '/daily-data' && x.data) {
+                    // Poste déjà soumis/approuvé : si le serveur a exactement les mêmes données,
+                    // la copie gardée sur l'appareil est inutile → retirée, rien n'est perdu.
+                    try {
+                        const q = new URLSearchParams({ date: x.data.date, machineId: x.data.machineId });
+                        const g = await fetch(getApiBaseUrl() + '/daily-data?' + q.toString(), { credentials: 'include', headers: x.entId ? { 'X-Enterprise-Id': x.entId } : {} });
+                        const arr = g.ok ? await g.json() : [];
+                        const list = Array.isArray(arr) ? arr : (arr.data || arr.records || []);
+                        const shift = (x.data.data && x.data.data.shift) || x.data.shift || '';
+                        const srv = list.find((s) => String(s.machineId) === String(x.data.machineId) && ((s.data && s.data.shift) || s.shift || '') === shift);
+                        if (srv && sameData(srv.data, x.data.data)) { dupes++; await tx((st) => st.delete(x.id)); continue; }
+                    } catch (e) { /* on garde la copie */ }
+                }
                 x.err = 'Refusée : ' + (b.error || ('HTTP ' + r.status));
                 await tx((st) => st.put(x));
             }
         } finally {
             sending = false;
+        }
+        if (dupes && !sent) {
+            await render();
+            if (bar) {
+                bar.innerHTML = '✓ ' + dupes + ' copie(s) déjà enregistrée(s) et validée(s) sur le serveur : retirée(s) de l’appareil.';
+                bar.style.display = 'block';
+            }
+            return;
         }
         if (sent) {
             cachedSeen = null;
@@ -193,7 +233,7 @@ const GEOffline = (function () {
             navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
         }
     }
-    return { canQueue, enqueue, noteResponse, flush, render, pending: async () => (await all()).filter((x) => x.user === user()).length, clearApiCache };
+    return { canQueue, withoutQueue, enqueue, noteResponse, flush, render, pending: async () => (await all()).filter((x) => x.user === user()).length, clearApiCache };
 })();
 
 // Contexte entreprise (multi-tenant) - utilisé par l'administrateur général

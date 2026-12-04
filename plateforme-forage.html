@@ -34842,7 +34842,12 @@
                             for (var j = 0; j < dailyDataRecords.length; j++) {
                                 var dailyWorkflowState = String(dailyDataRecords[j].workflowStatus || 'draft').toLowerCase();
                                 if (dailyWorkflowState === 'submitted' || dailyWorkflowState === 'approved') continue;
-                                var dailySaveResult = await window.API.DailyData.save(dailyDataRecords[j]);
+                                // Renvoi automatique : jamais gardé hors ligne (sinon des copies périmées
+                                // s'accumulent pendant une coupure ou un redéploiement).
+                                var _rec = dailyDataRecords[j];
+                                var dailySaveResult = (typeof GEOffline !== 'undefined' && GEOffline.withoutQueue)
+                                    ? await GEOffline.withoutQueue(function() { return window.API.DailyData.save(_rec); })
+                                    : await window.API.DailyData.save(_rec);
                                 if (dailySaveResult && dailySaveResult.id != null) dailyDataRecords[j].id = dailySaveResult.id;
                             }
                         }
