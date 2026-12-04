@@ -3653,6 +3653,16 @@ app.post('/api/daily-data', (req, res) => {
     if (!parsedDate || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== record.date) {
         return res.status(400).json({ error: 'Date de saisie invalide (AAAA-MM-JJ attendu).' });
     }
+    // Une saisie de poste ne peut pas être datée dans le futur (ex. 31/12 tapé au lieu du 30/11).
+    // Tolérance d'un jour après 22 h UTC pour les sites à l'est de Greenwich (UTC+1, UTC+2).
+    {
+        const now = new Date();
+        const maxDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (now.getUTCHours() >= 22 ? 1 : 0)));
+        if (parsedDate.getTime() > maxDate.getTime()) {
+            const fr = record.date.split('-').reverse().join('/');
+            return res.status(400).json({ error: `Date du poste dans le futur (${fr}). Vérifiez le jour, le mois et l'année avant d'enregistrer.` });
+        }
+    }
     const valuesError = validateDailyDataValues(record.data == null ? {} : record.data);
     if (valuesError) return res.status(400).json({ error: valuesError });
     // Les anciens clients peuvent toujours enregistrer un poste sans marqueur. Le nouveau
