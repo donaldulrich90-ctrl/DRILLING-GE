@@ -25238,7 +25238,7 @@
                 card('Jours avec production', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
                 card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
                 card('Dispo. mécanique', pctCmp(mMech, mt ? mt.availPct : null), '#1e40af', '') +
-                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', geFleetUoaNote(uoaInfo)) +
+                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', '') +
                 card('Reforage', dec(tot.reforeH) + ' h', '#7c3aed', tot.reforeM > 0 ? dec(tot.reforeM) + ' m' : 'facturé à l\'heure') +
                 card('Trous forés', String(holeCount), '#0f766e', 'sur le mois') +
                 '</div>';
@@ -25372,7 +25372,7 @@
                 card('Jours avec production', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
                 card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
                 card('Dispo. mécanique', pctCmp(mMech, mt ? mt.availPct : null), '#1e40af', '') +
-                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', geFleetUoaNote(uoaInfo)) +
+                card('UoA', pctCmp(mUoa, mt ? mt.uoaPct : null), '#1e40af', '') +
                 card('Reforage', dec(tot.reforeH) + ' h', '#7c3aed', tot.reforeM > 0 ? dec(tot.reforeM) + ' m' : 'facturé à l\'heure') +
                 card('Trous forés', String(holeCount), '#0f766e', 'sur la semaine') +
                 '</div>';
