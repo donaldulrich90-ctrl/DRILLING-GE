@@ -30673,18 +30673,17 @@
         function _rpData(r) { var d = r.data || {}; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = {}; } } return d; }
 
         // ── UoA et disponibilité de la flotte sur la base des FOREUSES PLANIFIÉES (targets mensuels) ──
-        // La mine programme N foreuses (ex. 6) pour ses objectifs. Chaque jour, on retient les N
-        // MEILLEURES foreuses (le plus d'heures de marche ; à égalité, le plus de mètres forés) :
-        //   — la disponibilité se mesure en heures, l'utilisation de cette disponibilité aussi.
-        //   UoA = heures de marche des N ÷ (N × 24 h − heures de panne des N) × 100
-        //   Disponibilité = heures disponibles des N plus disponibles ÷ (N × 24 h) × 100
-        //   → si la mine dispose de N foreuses sans panne, la disponibilité est de 100 %.
-        // Les foreuses au-delà de N ne sont ni un bonus ni une pénalité. Une foreuse planifiée
-        // sans saisie compte comme disponible et non utilisée. Période limitée à aujourd'hui.
-        // Si le nombre de foreuses planifiées n'est pas renseigné pour un des jours : ancien calcul
-        // (moyenne pondérée des postes saisis), passé en « fallback ».
+        // La mine programme N foreuses (ex. 6) pour ses objectifs ; les foreuses en plus viennent en
+        // RENFORT de chaque machine programmée. Chaque jour :
+        //   Disponibilité = heures disponibles des N foreuses les plus disponibles ÷ (N × 24 h)
+        //                   → 100 % si la mine dispose de N foreuses sans panne (renfort compris).
+        //   UoA = heures de marche de TOUTES les foreuses (renfort compris)
+        //         ÷ heures disponibles des N programmées (= disponibilité × N × 24 h).
+        //   L'UoA peut dépasser 100 % quand les renforts travaillent en plus des N : c'est voulu.
+        // Une foreuse planifiée sans saisie compte comme disponible et non utilisée. Période
+        // limitée à aujourd'hui. Sans « Foreuses planifiées » renseigné : ancien calcul (postes saisis).
         function geFleetUoa(records, fromStr, toStr, fallback) {
-            var res = { uoa: fallback, dispo: null, basis: 'postes', rigs: null, days: 0, capacityH: 0, bdnH: 0, usedH: 0, availH: 0, extraUsedH: 0, drillsMax: 0 };
+            var res = { uoa: fallback, dispo: null, basis: 'postes', rigs: null, days: 0, capacityH: 0, bdnH: 0, usedH: 0, availH: 0, renfortH: 0, drillsMax: 0 };
             fromStr = String(fromStr || '').slice(0, 10); toStr = String(toStr || '').slice(0, 10);
             if (fromStr.length !== 10 || toStr.length !== 10 || typeof getMonthlyTargetForDate !== 'function' || typeof _digestAddDays !== 'function') return res;
             var today = (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(new Date()) : new Date().toISOString().slice(0, 10);
@@ -30706,36 +30705,32 @@
                 var m = computeOperationalReportMetrics(_rpData(r));
                 var key = _rpMachineName(r);
                 var day = perDay[dk] || (perDay[dk] = {});
-                var x = day[key] || (day[key] = { used: 0, bdn: 0, prod: 0 });
-                x.used += parseFloat(m.usedHours) || 0; x.bdn += parseFloat(m.bdn) || 0; x.prod += parseFloat(m.production) || 0;
+                var x = day[key] || (day[key] = { used: 0, bdn: 0 });
+                x.used += parseFloat(m.usedHours) || 0; x.bdn += parseFloat(m.bdn) || 0;
             });
-            var cap = 0, used = 0, bdn = 0, avail = 0, availBest = 0, extra = 0, drillsMax = 0;
+            var cap = 0, used = 0, availBest = 0, renfort = 0, bdnPlan = 0, drillsMax = 0;
             Object.keys(rigsByDay).forEach(function (dk) {
                 var n = rigsByDay[dk];
                 var list = Object.keys(perDay[dk] || {}).map(function (k) {
                     var x = perDay[dk][k];
                     var b = Math.min(24, Math.max(0, x.bdn));
-                    return { used: Math.min(24 - b, Math.max(0, x.used)), bdn: b, avail: 24 - b, rawUsed: Math.max(0, x.used), prod: Math.max(0, x.prod) };
+                    return { used: Math.min(24, Math.max(0, x.used)), bdn: b, avail: 24 - b };
                 });
                 drillsMax = Math.max(drillsMax, list.length);
-                var missing = Math.max(0, n - list.length);           // planifiées sans saisie : disponibles, non utilisées
-                // UoA : les N foreuses qui ont le plus d'heures de marche (à égalité : le plus de mètres).
-                var byUse = list.slice().sort(function (a, b) { return (b.used - a.used) || (b.prod - a.prod) || (a.bdn - b.bdn); });
-                byUse.forEach(function (x, idx) {
-                    if (idx < n) { used += x.used; bdn += x.bdn; avail += x.avail; }
-                    else extra += x.rawUsed;
-                });
-                avail += missing * 24;
+                var missing = Math.max(0, n - list.length);   // planifiées sans saisie : disponibles, non utilisées
                 // Disponibilité : avons-nous N foreuses disponibles ? (les N plus disponibles)
-                var byAvail = list.slice().sort(function (a, b) { return b.avail - a.avail; });
-                byAvail.slice(0, n).forEach(function (x) { availBest += x.avail; });
+                var byAvail = list.slice().sort(function (a, b) { return (b.avail - a.avail) || (b.used - a.used); });
+                byAvail.forEach(function (x, idx) {
+                    used += x.used;                                    // toutes les heures de marche comptent
+                    if (idx < n) { availBest += x.avail; bdnPlan += x.bdn; } else renfort += x.used;
+                });
                 availBest += missing * 24;
                 cap += n * 24;
             });
             var rk = Object.keys(rigsSeen);
             res.basis = 'planifiees'; res.rigs = rk.length === 1 ? parseFloat(rk[0]) : null; res.days = days;
-            res.capacityH = cap; res.bdnH = bdn; res.usedH = used; res.availH = avail; res.extraUsedH = extra; res.drillsMax = drillsMax;
-            res.uoa = avail > 0 ? used / avail * 100 : null;
+            res.capacityH = cap; res.bdnH = bdnPlan; res.usedH = used; res.availH = availBest; res.renfortH = renfort; res.drillsMax = drillsMax;
+            res.uoa = availBest > 0 ? used / availBest * 100 : null;
             res.dispo = cap > 0 ? availBest / cap * 100 : null;
             return res;
         }
@@ -30748,10 +30743,11 @@
         function geFleetUoaNote(info) {
             if (!info || info.basis !== 'planifiees') return 'sur les postes saisis (foreuses planifiées non renseignées)';
             var n = function (v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
-            var lbl = info.rigs != null ? info.rigs + ' meilleures foreuses en heures de marche / jour (planifiées)' : 'meilleures foreuses planifiées (heures de marche) / jour';
-            var txt = n(info.usedH) + ' h ÷ ' + n(info.availH) + ' h disponibles des ' + lbl + ' sur ' + info.days + ' j';
-            if (info.extraUsedH > 0) txt += ' · ' + n(info.extraUsedH) + ' h des foreuses en plus non comptées';
+            var lbl = info.rigs != null ? info.rigs + ' foreuses programmées' : 'foreuses programmées';
+            var txt = n(info.usedH) + ' h de marche (toutes foreuses' + (info.renfortH > 0 ? ', dont ' + n(info.renfortH) + ' h de renfort' : '') + ') ÷ ' +
+                n(info.availH) + ' h disponibles des ' + lbl + ' sur ' + info.days + ' j';
             if (info.dispo != null) txt += ' · disponibilité ' + n(info.dispo) + ' %';
+            if (info.uoa != null && info.uoa > 100) txt += ' · au-delà de 100 % grâce aux foreuses de renfort';
             return txt;
         }
         function _rpMachineName(r) { var drill = findDrillByMachineId(r.machineId); return drill ? drill.id : r.machineId; }
