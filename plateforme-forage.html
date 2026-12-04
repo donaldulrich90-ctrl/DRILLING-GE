@@ -32471,7 +32471,13 @@
                 document.body.appendChild(box);
             }
             var canFix = typeof canEnterDailyData === 'function' && canEnterDailyData();
-            box.innerHTML = '⚠ ' + list.length + ' saisie(s) datée(s) dans le futur faussent les totaux : ' +
+            var dates = [];
+            list.forEach(function(r) { if (dates.indexOf(r.date) < 0) dates.push(r.date); });
+            var bulk = canFix ? dates.map(function(d) {
+                var n = list.filter(function(r) { return r.date === d; }).length;
+                return n > 1 ? ' <button type="button" onclick="geMoveFutureDailyGroup(\'' + d + '\')" style="margin-left:8px;background:#fde68a;color:#7f1d1d;border:0;border-radius:6px;padding:4px 10px;font-weight:800;cursor:pointer">Déplacer les ' + n + ' saisies du ' + d.split('-').reverse().join('/') + '</button>' : '';
+            }).join('') : '';
+            box.innerHTML = '⚠ ' + list.length + ' saisie(s) datée(s) dans le futur faussent les totaux.' + bulk + '<br>' +
                 list.slice(0, 5).map(function(r) {
                     var d = findDrillByMachineId(r.machineId);
                     var lbl = (d && (d.name || d.id)) || r.machineId;
@@ -32480,6 +32486,51 @@
                         ? '<a href="#" onclick="geOpenDailyRecordForDateFix(' + Number(r.id) + ');return false;" style="color:#fde68a;text-decoration:underline;margin-left:8px">' + txt + ' — corriger</a>'
                         : '<span style="margin-left:8px">' + txt + '</span>';
                 }).join('') + (list.length > 5 ? ' …' : '') + (canFix ? '' : ' · Demandez à un ingénieur de corriger la date.');
+        }
+        // Déplacer en une fois toutes les saisies d'une même date future (ex. 30/12 tapé au lieu du 30/11).
+        async function geMoveFutureDailyGroup(fromDate) {
+            if (!(typeof canEnterDailyData === 'function' && canEnterDailyData())) { alert('Réservé aux ingénieurs.'); return; }
+            var group = geFutureDailyRecords().filter(function(r) { return r.date === fromDate; });
+            if (!group.length) return;
+            var p = fromDate.split('-').map(Number);
+            var sug = new Date(Date.UTC(p[0], p[1] - 2, p[2]));           // même jour, mois précédent
+            if (sug.getUTCDate() !== p[2]) sug = new Date(Date.UTC(p[0], p[1] - 1, 0)); // fin du mois précédent
+            var sugFr = sug.toISOString().slice(0, 10).split('-').reverse().join('/');
+            var ans = prompt(group.length + ' saisie(s) sont datées du ' + fromDate.split('-').reverse().join('/') +
+                ' (date future).\nÀ quelle date les déplacer ? (JJ/MM/AAAA)', sugFr);
+            if (!ans) return;
+            var m = String(ans).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+            if (!m) { alert('Date non reconnue. Format attendu : JJ/MM/AAAA.'); return; }
+            var target = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+            var chk = new Date(target + 'T00:00:00');
+            if (isNaN(chk.getTime()) || chk.getDate() !== Number(m[1])) { alert('Date invalide.'); return; }
+            if (target > getLocalDateYYYYMMDD(new Date())) { alert('Cette date est aussi dans le futur.'); return; }
+            var conflicts = group.filter(function(r) {
+                return (dailyDataRecords || []).some(function(x) {
+                    return x.id !== r.id && drillIdsMatch(x.machineId, r.machineId) && x.date === target && dailyRecordShiftKey(x) === dailyRecordShiftKey(r);
+                });
+            });
+            var movable = group.filter(function(r) { return conflicts.indexOf(r) < 0; });
+            if (!confirm('Déplacer ' + movable.length + ' saisie(s) du ' + fromDate.split('-').reverse().join('/') + ' au ' + target.split('-').reverse().join('/') + ' ?' +
+                (conflicts.length ? '\n\n' + conflicts.length + ' saisie(s) ne seront PAS déplacées : un poste existe déjà à cette date pour la même foreuse et la même équipe (à vérifier à la main).' : '') +
+                '\n\nLes données (mètres, heures, trous…) ne changent pas, seule la date change.')) return;
+            var ok = 0, fails = [];
+            for (var i = 0; i < movable.length; i++) {
+                var r = movable[i];
+                try {
+                    var saved = await window.API.DailyData.save(Object.assign({}, r, { date: target }));
+                    if (saved && saved._offline) { fails.push((r.machineId) + ' : pas de réseau'); continue; }
+                    r.date = target;
+                    if (saved && saved.id != null) r.id = saved.id;
+                    ok++;
+                } catch (e) {
+                    fails.push(r.machineId + ' ' + getShiftLabelForReport(dailyRecordShiftKey(r)) + ' : ' + (e && e.message ? e.message : e));
+                }
+            }
+            alert(ok + ' saisie(s) déplacée(s) au ' + target.split('-').reverse().join('/') + '.' +
+                (fails.length ? '\n\nNon déplacées :\n- ' + fails.join('\n- ') : '') +
+                '\n\nLa page va se recharger pour recalculer les totaux.');
+            location.reload();
         }
         setInterval(function() { try { geRenderFutureDailyBanner(); } catch (e) {} }, 15000);
 
