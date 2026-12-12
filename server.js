@@ -1428,6 +1428,7 @@ require('./routes/alerts')(app, { db, getEnterpriseId });
 require('./routes/weekly-report')(app, { db, getEnterpriseId });
 require('./routes/analytics')(app, { db, getEnterpriseId });
 require('./routes/stock')(app, { db, getEnterpriseId });
+require('./routes/shift-programs')(app, { db, getEnterpriseId });
 require('./routes/material-catalog')(app, { db, getEnterpriseId });
 require('./routes/fleet-light')(app, { db, getEnterpriseId });
 require('./routes/petty-cash')(app, { db, getEnterpriseId });

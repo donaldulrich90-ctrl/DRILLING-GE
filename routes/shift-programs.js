@@ -1,0 +1,342 @@
+/**
+ * Programme de poste GEDRILLING
+ *
+ * Un programme = (date, shift, site). Il contient des tâches assignées à des
+ * opérateurs sur des foreuses : lieu, pattern, objectif mètres/trous, consignes,
+ * HSE. Le superviseur voit l'avancement temps réel ; l'opérateur voit SA
+ * mission du jour. Lien naturel avec la saisie journalière (clé commune :
+ * date + shift + machineId).
+ *
+ * Routes :
+ *   GET    /api/shift-programs                                — liste filtrable
+ *   GET    /api/shift-programs/:id                            — programme + tâches
+ *   POST   /api/shift-programs                                — crée (draft)
+ *   PUT    /api/shift-programs/:id                            — meta (notes, superviseur, statut)
+ *   DELETE /api/shift-programs/:id                            — supprime (draft/closed)
+ *   POST   /api/shift-programs/:id/publish                    — draft → published
+ *   POST   /api/shift-programs/:id/close                      — published → closed
+ *   POST   /api/shift-programs/:id/tasks                      — ajoute une tâche
+ *   PUT    /api/shift-programs/:id/tasks/:taskId              — modifie / change statut
+ *   DELETE /api/shift-programs/:id/tasks/:taskId              — retire une tâche
+ *   POST   /api/shift-programs/copy-from                      — duplique depuis (date, shift, site)
+ *
+ * Scoping systématique par enterpriseId.
+ */
+module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId }) {
+
+    // ───────────────────────── Helpers ─────────────────────────────────────────
+    const qAll = (sql, p) => new Promise((ok, fail) => db.all(sql, p, (e, r) => e ? fail(e) : ok(r || [])));
+    const qOne = (sql, p) => new Promise((ok, fail) => db.get(sql, p, (e, r) => e ? fail(e) : ok(r || null)));
+    const qRun = (sql, p) => new Promise((ok, fail) => db.run(sql, p, function (e) { e ? fail(e) : ok({ lastID: this.lastID, changes: this.changes }); }));
+    function reqEid(req, res) {
+        const eid = getEnterpriseId(req);
+        if (!eid) { res.status(400).json({ error: 'Contexte entreprise requis' }); return null; }
+        return eid;
+    }
+    function username(req) { return (req.auth && req.auth.username) || ''; }
+    function nowIso() { return new Date().toISOString(); }
+
+    async function ownsProgram(eid, programId) {
+        const r = await qOne('SELECT id FROM shift_programs WHERE id = ? AND enterpriseId = ?', [programId, eid]);
+        return !!r;
+    }
+
+    function sanitizeShift(s) {
+        if (s == null) return '';
+        const v = String(s).trim();
+        return ['', 'day', 'night', '1', '2', '3'].includes(v) ? v : '';
+    }
+
+    function sanitizeTask(t) {
+        return {
+            drillId: String(t.drillId || '').trim(),
+            operatorEmployeeId: t.operatorEmployeeId ? parseInt(t.operatorEmployeeId, 10) : null,
+            operatorName: String(t.operatorName || '').trim(),
+            operatorRole: String(t.operatorRole || 'foreur').trim(),
+            location: String(t.location || '').trim(),
+            patternId: String(t.patternId || '').trim(),
+            plannedMeters: Math.max(0, parseFloat(t.plannedMeters) || 0),
+            plannedHoles: Math.max(0, parseInt(t.plannedHoles, 10) || 0),
+            priority: [1, 2, 3].includes(parseInt(t.priority, 10)) ? parseInt(t.priority, 10) : 2,
+            instructions: String(t.instructions || ''),
+            hseNotes: String(t.hseNotes || ''),
+            orderIndex: parseInt(t.orderIndex, 10) || 0
+        };
+    }
+
+    // Calcule un résumé de progression pour l'affichage (avancement global).
+    function summarizeTasks(tasks) {
+        const s = { total: tasks.length, planned: 0, inProgress: 0, done: 0, skipped: 0,
+                    plannedMeters: 0, actualMeters: 0, plannedHoles: 0, actualHoles: 0 };
+        for (const t of tasks) {
+            if (t.status === 'in_progress') s.inProgress++;
+            else if (t.status === 'done') s.done++;
+            else if (t.status === 'skipped') s.skipped++;
+            else s.planned++;
+            s.plannedMeters += Number(t.plannedMeters) || 0;
+            s.plannedHoles += Number(t.plannedHoles) || 0;
+            if (t.actualMeters != null) s.actualMeters += Number(t.actualMeters) || 0;
+            if (t.actualHoles != null) s.actualHoles += Number(t.actualHoles) || 0;
+        }
+        s.completionPct = s.total ? Math.round(((s.done + s.skipped * 0.5) / s.total) * 100) : 0;
+        return s;
+    }
+
+    // ───────────────────────── Liste / détail ──────────────────────────────────
+    app.get('/api/shift-programs', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const date = req.query.date ? String(req.query.date).slice(0, 10) : null;
+        const shift = req.query.shift != null ? sanitizeShift(req.query.shift) : null;
+        const siteId = req.query.siteId ? parseInt(req.query.siteId, 10) : null;
+        const status = req.query.status ? String(req.query.status) : null;
+        const clauses = ['enterpriseId = ?']; const params = [eid];
+        if (date) { clauses.push('date = ?'); params.push(date); }
+        if (shift != null) { clauses.push('shift = ?'); params.push(shift); }
+        if (siteId) { clauses.push('siteId = ?'); params.push(siteId); }
+        if (status) { clauses.push('status = ?'); params.push(status); }
+        try {
+            const rows = await qAll(
+                `SELECT p.*, s.name AS siteName,
+                        (SELECT COUNT(*) FROM shift_program_tasks t WHERE t.programId = p.id) AS taskCount,
+                        (SELECT COUNT(*) FROM shift_program_tasks t WHERE t.programId = p.id AND t.status = 'done') AS doneCount
+                 FROM shift_programs p
+                 LEFT JOIN sites s ON s.id = p.siteId
+                 WHERE ${clauses.join(' AND ')}
+                 ORDER BY p.date DESC, p.shift, p.id DESC
+                 LIMIT 100`,
+                params
+            );
+            res.json(rows);
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.get('/api/shift-programs/:id', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        try {
+            const p = await qOne('SELECT * FROM shift_programs WHERE id = ? AND enterpriseId = ?', [req.params.id, eid]);
+            if (!p) return res.status(404).json({ error: 'Programme introuvable' });
+            const tasks = await qAll('SELECT * FROM shift_program_tasks WHERE programId = ? ORDER BY orderIndex, id', [p.id]);
+            const site = p.siteId ? await qOne('SELECT name FROM sites WHERE id = ?', [p.siteId]) : null;
+            res.json({ ...p, siteName: site ? site.name : null, tasks: tasks, summary: summarizeTasks(tasks) });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    // ───────────────────────── Création / modification ─────────────────────────
+    app.post('/api/shift-programs', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const { date, shift, siteId, supervisorName, supervisorUsername, notes, tasks } = req.body || {};
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Date YYYY-MM-DD requise' });
+        const sh = sanitizeShift(shift);
+        const sid = siteId ? parseInt(siteId, 10) : null;
+        try {
+            // Dédoublonnage : un seul programme par (date, shift, site)
+            const existing = await qOne(
+                `SELECT id FROM shift_programs WHERE enterpriseId = ? AND date = ? AND shift = ? AND ((siteId IS NULL AND ? IS NULL) OR siteId = ?)`,
+                [eid, date, sh, sid, sid]
+            );
+            if (existing) return res.status(409).json({ error: 'Un programme existe déjà pour ce (date × shift × site)', existingId: existing.id });
+
+            const ins = await qRun(
+                `INSERT INTO shift_programs (enterpriseId, siteId, date, shift, status, supervisorName, supervisorUsername, notes, createdByUsername, updatedAt)
+                 VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, datetime('now'))`,
+                [eid, sid, date, sh, String(supervisorName || ''), String(supervisorUsername || ''),
+                 String(notes || ''), username(req)]
+            );
+            const pid = ins.lastID;
+            if (Array.isArray(tasks)) {
+                for (const raw of tasks) {
+                    const t = sanitizeTask(raw);
+                    if (!t.drillId) continue;
+                    await qRun(
+                        `INSERT INTO shift_program_tasks
+                         (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
+                          plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
+                        [pid, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
+                         t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
+                    );
+                }
+            }
+            res.status(201).json({ id: pid });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.put('/api/shift-programs/:id', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        const { supervisorName, supervisorUsername, notes } = req.body || {};
+        try {
+            await qRun(
+                `UPDATE shift_programs
+                 SET supervisorName = COALESCE(?, supervisorName),
+                     supervisorUsername = COALESCE(?, supervisorUsername),
+                     notes = COALESCE(?, notes),
+                     updatedAt = datetime('now')
+                 WHERE id = ? AND enterpriseId = ?`,
+                [supervisorName != null ? String(supervisorName) : null,
+                 supervisorUsername != null ? String(supervisorUsername) : null,
+                 notes != null ? String(notes) : null, id, eid]
+            );
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.delete('/api/shift-programs/:id', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
+        if (!p) return res.status(404).json({ error: 'Programme introuvable' });
+        if (p.status === 'published') return res.status(409).json({ error: 'Clôturez le programme avant de le supprimer.' });
+        try {
+            await qRun('DELETE FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    // ───────────────────────── Statut : publish / close ────────────────────────
+    app.post('/api/shift-programs/:id/publish', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
+        if (!p) return res.status(404).json({ error: 'Programme introuvable' });
+        if (p.status !== 'draft') return res.status(409).json({ error: 'Programme déjà ' + p.status });
+        try {
+            await qRun(
+                `UPDATE shift_programs SET status = 'published', publishedAt = datetime('now'), updatedAt = datetime('now') WHERE id = ?`,
+                [id]
+            );
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.post('/api/shift-programs/:id/close', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
+        if (!p) return res.status(404).json({ error: 'Programme introuvable' });
+        if (p.status === 'closed') return res.status(409).json({ error: 'Programme déjà clôturé' });
+        try {
+            await qRun(
+                `UPDATE shift_programs SET status = 'closed', closedAt = datetime('now'), updatedAt = datetime('now') WHERE id = ?`,
+                [id]
+            );
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    // ───────────────────────── Tâches ──────────────────────────────────────────
+    app.post('/api/shift-programs/:id/tasks', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        const t = sanitizeTask(req.body || {});
+        if (!t.drillId) return res.status(400).json({ error: 'Foreuse requise (drillId)' });
+        try {
+            const r = await qRun(
+                `INSERT INTO shift_program_tasks
+                 (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
+                  plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
+                [id, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
+                 t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
+            );
+            await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
+            res.status(201).json({ id: r.lastID });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.put('/api/shift-programs/:id/tasks/:taskId', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        const taskId = parseInt(req.params.taskId, 10);
+        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        const body = req.body || {};
+        // Deux modes : édition des données (tasks complète), ou changement de statut seul.
+        if (body.status && ['planned', 'in_progress', 'done', 'skipped'].includes(body.status)) {
+            // Mise à jour du statut (par l'opérateur ou superviseur)
+            const patch = [];
+            const params = [];
+            patch.push('status = ?'); params.push(body.status);
+            if (body.status === 'in_progress' && !body.startedAt) { patch.push('startedAt = COALESCE(startedAt, datetime("now"))'); }
+            if (body.status === 'done') { patch.push('completedAt = COALESCE(completedAt, datetime("now"))'); }
+            if (body.actualMeters != null) { patch.push('actualMeters = ?'); params.push(Math.max(0, parseFloat(body.actualMeters) || 0)); }
+            if (body.actualHoles != null) { patch.push('actualHoles = ?'); params.push(Math.max(0, parseInt(body.actualHoles, 10) || 0)); }
+            if (body.completionNote != null) { patch.push('completionNote = ?'); params.push(String(body.completionNote)); }
+            params.push(taskId, id);
+            try {
+                await qRun(`UPDATE shift_program_tasks SET ${patch.join(', ')} WHERE id = ? AND programId = ?`, params);
+                await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
+                return res.json({ ok: true });
+            } catch (e) { return res.status(500).json({ error: e.message }); }
+        }
+        // Édition complète (superviseur)
+        const t = sanitizeTask(body);
+        try {
+            await qRun(
+                `UPDATE shift_program_tasks
+                 SET drillId = ?, operatorEmployeeId = ?, operatorName = ?, operatorRole = ?,
+                     location = ?, patternId = ?, plannedMeters = ?, plannedHoles = ?,
+                     priority = ?, instructions = ?, hseNotes = ?, orderIndex = ?
+                 WHERE id = ? AND programId = ?`,
+                [t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
+                 t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
+                 taskId, id]
+            );
+            await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    app.delete('/api/shift-programs/:id/tasks/:taskId', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const id = parseInt(req.params.id, 10);
+        const taskId = parseInt(req.params.taskId, 10);
+        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        try {
+            await qRun('DELETE FROM shift_program_tasks WHERE id = ? AND programId = ?', [taskId, id]);
+            await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
+            res.json({ ok: true });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
+    // ───────────────────────── Copie depuis un programme antérieur ─────────────
+    app.post('/api/shift-programs/copy-from', async (req, res) => {
+        const eid = reqEid(req, res); if (!eid) return;
+        const { sourceId, targetDate, targetShift, targetSiteId } = req.body || {};
+        if (!sourceId || !targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+            return res.status(400).json({ error: 'sourceId et targetDate (YYYY-MM-DD) requis' });
+        }
+        const sh = sanitizeShift(targetShift);
+        const sid = targetSiteId ? parseInt(targetSiteId, 10) : null;
+        try {
+            const source = await qOne('SELECT * FROM shift_programs WHERE id = ? AND enterpriseId = ?', [parseInt(sourceId, 10), eid]);
+            if (!source) return res.status(404).json({ error: 'Programme source introuvable' });
+            const exists = await qOne(
+                `SELECT id FROM shift_programs WHERE enterpriseId = ? AND date = ? AND shift = ? AND ((siteId IS NULL AND ? IS NULL) OR siteId = ?)`,
+                [eid, targetDate, sh, sid, sid]
+            );
+            if (exists) return res.status(409).json({ error: 'Un programme existe déjà pour cette cible', existingId: exists.id });
+            const ins = await qRun(
+                `INSERT INTO shift_programs (enterpriseId, siteId, date, shift, status, supervisorName, supervisorUsername, notes, createdByUsername, updatedAt)
+                 VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, datetime('now'))`,
+                [eid, sid, targetDate, sh, source.supervisorName || '', source.supervisorUsername || '',
+                 'Copié depuis #' + source.id + ' (' + source.date + ' ' + (source.shift || 'journée') + ')',
+                 username(req)]
+            );
+            const newId = ins.lastID;
+            const tasks = await qAll('SELECT * FROM shift_program_tasks WHERE programId = ? ORDER BY orderIndex, id', [source.id]);
+            for (const t of tasks) {
+                await qRun(
+                    `INSERT INTO shift_program_tasks
+                     (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
+                      plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
+                    [newId, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
+                     t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
+                );
+            }
+            res.status(201).json({ id: newId, taskCount: tasks.length });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+};
