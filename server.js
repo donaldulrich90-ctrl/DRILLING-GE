@@ -902,6 +902,8 @@ function deleteEnterpriseCascade(enterpriseId, cb) {
         ['DELETE FROM dailyDataRecords WHERE machineId IN (SELECT id FROM drills WHERE enterpriseId = ?)', [eid]],
         ['DELETE FROM payments WHERE enterpriseId = ?', [eid]],
         ['DELETE FROM invoices WHERE enterpriseId = ?', [eid]],
+        ['DELETE FROM shift_program_tasks WHERE programId IN (SELECT id FROM shift_programs WHERE enterpriseId = ?)', [eid]],
+        ['DELETE FROM shift_programs WHERE enterpriseId = ?', [eid]],
         ['DELETE FROM drills WHERE enterpriseId = ?', [eid]],
         ['DELETE FROM contracts WHERE enterpriseId = ?', [eid]],
         ['DELETE FROM sites WHERE enterpriseId = ?', [eid]],
@@ -2739,6 +2741,12 @@ app.put('/api/employees/:id', (req, res) => {
 app.delete('/api/employees/:id', (req, res) => {
     const { id } = req.params;
     const entId = getEnterpriseId(req);
+    // Programme de poste : on garde le nom de l'opérateur sur ses tâches, on détache seulement le lien
+    // (sinon la contrainte de clé étrangère bloque la suppression de l'employé).
+    db.run('UPDATE shift_program_tasks SET operatorEmployeeId = NULL WHERE operatorEmployeeId = ?' +
+           (entId !== null ? ' AND programId IN (SELECT id FROM shift_programs WHERE enterpriseId = ?)' : ''),
+           entId !== null ? [id, entId] : [id], () => deleteEmployeeRow());
+    function deleteEmployeeRow() {
     let sql = 'DELETE FROM employees WHERE id = ?';
     const vals = [id];
     if (entId !== null) {
@@ -2750,6 +2758,7 @@ app.delete('/api/employees/:id', (req, res) => {
         if (this.changes === 0) return res.status(404).json({ error: 'Employé introuvable ou accès refusé' });
         res.json({ message: 'Employé supprimé', changes: this.changes });
     });
+    }
 });
 
 // ============================================
