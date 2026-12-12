@@ -34,12 +34,60 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         return eid;
     }
     function username(req) { return (req.auth && req.auth.username) || ''; }
-    function nowIso() { return new Date().toISOString(); }
 
-    async function ownsProgram(eid, programId) {
-        const r = await qOne('SELECT id FROM shift_programs WHERE id = ? AND enterpriseId = ?', [programId, eid]);
+    // ── Droits ──
+    // Préparer / modifier / publier / clôturer / supprimer : encadrement (superviseur, ingénieur, direction).
+    // Démarrer / terminer / sauter une tâche : encadrement + foreurs et aides-foreurs.
+    // Les autres comptes (visiteur, administratif, HSE…) consultent seulement.
+    const MANAGE_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'platform_owner'];
+    const STATUS_ROLES = MANAGE_ROLES.concat(['foreur', 'aideforeur']);
+    function hasRole(req, roles) {
+        const a = req.auth || {};
+        if (a.isSuperAdmin || a.isPlatformOwner) return true;
+        return roles.includes(a.role || '');
+    }
+    function requireManage(req, res) {
+        if (hasRole(req, MANAGE_ROLES)) return true;
+        res.status(403).json({ error: 'Réservé à l\'encadrement (superviseur, ingénieur, direction).' });
+        return false;
+    }
+    // Programme de l'entreprise, non clôturé (verrou après clôture).
+    async function openProgram(eid, id, res) {
+        const p = await qOne('SELECT id, status, date, shift FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
+        if (!p) { res.status(404).json({ error: 'Programme introuvable' }); return null; }
+        if (p.status === 'closed') { res.status(409).json({ error: 'Programme clôturé : il n\'est plus modifiable.' }); return null; }
+        return p;
+    }
+    async function siteOk(eid, sid) {
+        if (!sid) return true;
+        const r = await qOne('SELECT id FROM sites WHERE id = ? AND enterpriseId = ?', [sid, eid]);
         return !!r;
     }
+    // Réalisé d'après la SAISIE JOURNALIÈRE (source de vérité) : même foreuse (id exact), même date,
+    // même poste (programme « journée » = tous les postes du jour).
+    async function attachDailyActuals(eid, program, tasks) {
+        const rows = await qAll('SELECT machineId, shift, data FROM dailyDataRecords WHERE enterpriseId = ? AND date = ?', [eid, program.date]);
+        const byDrill = {};
+        for (const r of rows) {
+            if (program.shift && String(r.shift || '') !== String(program.shift)) continue;
+            let d = r.data;
+            try { d = typeof d === 'string' ? JSON.parse(d) : (d || {}); } catch (e) { d = {}; }
+            const k = String(r.machineId);
+            const b = byDrill[k] || (byDrill[k] = { meters: 0, holes: 0, posts: 0 });
+            b.meters += parseFloat(d.metersDrilled) || 0;
+            const hc = parseFloat(d.holesCount);
+            if (isFinite(hc) && hc >= 0) b.holes += Math.round(hc);
+            else b.holes += (Array.isArray(d.holesWorked) ? d.holesWorked.filter((h) => h && h.holeId != null && String(h.holeId).trim() !== '').length : 0);
+            b.posts++;
+        }
+        for (const t of tasks) {
+            const b = t.taskType === 'maintenance' ? null : byDrill[String(t.drillId)];
+            t.dailyMeters = b ? Math.round(b.meters * 10) / 10 : null;
+            t.dailyHoles = b ? b.holes : null;
+            t.dailyPosts = b ? b.posts : 0;
+        }
+    }
+    function nowIso() { return new Date().toISOString(); }
 
     // SQL/params d'insertion d'une tâche (utilisé par création programme, ajout tâche, copie).
     function insertTaskSql(programId, t) {
@@ -53,6 +101,12 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                      t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
                      t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId]
         };
+    }
+
+    function validDate(d) {
+        if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+        const x = new Date(d + 'T00:00:00Z');
+        return Number.isFinite(x.getTime()) && x.toISOString().slice(0, 10) === d;
     }
 
     function sanitizeShift(s) {
@@ -95,8 +149,11 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             else s.planned++;
             s.plannedMeters += Number(t.plannedMeters) || 0;
             s.plannedHoles += Number(t.plannedHoles) || 0;
-            if (t.actualMeters != null) s.actualMeters += Number(t.actualMeters) || 0;
-            if (t.actualHoles != null) s.actualHoles += Number(t.actualHoles) || 0;
+            // Réalisé : saisie journalière en priorité ; déclaré sur la tâche seulement à défaut.
+            const m = t.dailyMeters != null ? t.dailyMeters : t.actualMeters;
+            const h = t.dailyHoles != null ? t.dailyHoles : t.actualHoles;
+            if (m != null) s.actualMeters += Number(m) || 0;
+            if (h != null) s.actualHoles += Number(h) || 0;
             if (t.taskType === 'maintenance') {
                 s.maintenance.total++;
                 if (t.status === 'done') s.maintenance.done++;
@@ -106,7 +163,9 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                 if (t.status === 'done') s.drilling.done++;
             }
         }
-        s.completionPct = s.total ? Math.round(((s.done + s.skipped * 0.5) / s.total) * 100) : 0;
+        // Avancement = tâches terminées ÷ tâches prévues. Une tâche sautée n'est pas « à moitié faite ».
+        s.completionPct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+        s.actualMeters = Math.round(s.actualMeters * 10) / 10;
         return s;
     }
 
@@ -117,18 +176,18 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         const shift = req.query.shift != null ? sanitizeShift(req.query.shift) : null;
         const siteId = req.query.siteId ? parseInt(req.query.siteId, 10) : null;
         const status = req.query.status ? String(req.query.status) : null;
-        const clauses = ['enterpriseId = ?']; const params = [eid];
-        if (date) { clauses.push('date = ?'); params.push(date); }
-        if (shift != null) { clauses.push('shift = ?'); params.push(shift); }
-        if (siteId) { clauses.push('siteId = ?'); params.push(siteId); }
-        if (status) { clauses.push('status = ?'); params.push(status); }
+        const clauses = ['p.enterpriseId = ?']; const params = [eid];
+        if (date) { clauses.push('p.date = ?'); params.push(date); }
+        if (shift != null) { clauses.push('p.shift = ?'); params.push(shift); }
+        if (siteId) { clauses.push('p.siteId = ?'); params.push(siteId); }
+        if (status) { clauses.push('p.status = ?'); params.push(status); }
         try {
             const rows = await qAll(
                 `SELECT p.*, s.name AS siteName,
                         (SELECT COUNT(*) FROM shift_program_tasks t WHERE t.programId = p.id) AS taskCount,
                         (SELECT COUNT(*) FROM shift_program_tasks t WHERE t.programId = p.id AND t.status = 'done') AS doneCount
                  FROM shift_programs p
-                 LEFT JOIN sites s ON s.id = p.siteId
+                 LEFT JOIN sites s ON s.id = p.siteId AND s.enterpriseId = p.enterpriseId
                  WHERE ${clauses.join(' AND ')}
                  ORDER BY p.date DESC, p.shift, p.id DESC
                  LIMIT 100`,
@@ -144,7 +203,8 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             const p = await qOne('SELECT * FROM shift_programs WHERE id = ? AND enterpriseId = ?', [req.params.id, eid]);
             if (!p) return res.status(404).json({ error: 'Programme introuvable' });
             const tasks = await qAll('SELECT * FROM shift_program_tasks WHERE programId = ? ORDER BY orderIndex, id', [p.id]);
-            const site = p.siteId ? await qOne('SELECT name FROM sites WHERE id = ?', [p.siteId]) : null;
+            await attachDailyActuals(eid, p, tasks);
+            const site = p.siteId ? await qOne('SELECT name FROM sites WHERE id = ? AND enterpriseId = ?', [p.siteId, eid]) : null;
             res.json({ ...p, siteName: site ? site.name : null, tasks: tasks, summary: summarizeTasks(tasks) });
         } catch (e) { res.status(500).json({ error: e.message }); }
     });
@@ -152,11 +212,13 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     // ───────────────────────── Création / modification ─────────────────────────
     app.post('/api/shift-programs', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const { date, shift, siteId, supervisorName, supervisorUsername, notes, tasks } = req.body || {};
-        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Date YYYY-MM-DD requise' });
+        if (!validDate(date)) return res.status(400).json({ error: 'Date YYYY-MM-DD requise' });
         const sh = sanitizeShift(shift);
         const sid = siteId ? parseInt(siteId, 10) : null;
         try {
+            if (!(await siteOk(eid, sid))) return res.status(400).json({ error: 'Site inconnu pour cette entreprise' });
             // Dédoublonnage : un seul programme par (date, shift, site)
             const existing = await qOne(
                 `SELECT id FROM shift_programs WHERE enterpriseId = ? AND date = ? AND shift = ? AND ((siteId IS NULL AND ? IS NULL) OR siteId = ?)`,
@@ -185,8 +247,9 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
 
     app.put('/api/shift-programs/:id', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const id = parseInt(req.params.id, 10);
-        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        if (!(await openProgram(eid, id, res))) return;
         const { supervisorName, supervisorUsername, notes } = req.body || {};
         try {
             await qRun(
@@ -206,10 +269,11 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
 
     app.delete('/api/shift-programs/:id', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const id = parseInt(req.params.id, 10);
         const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
         if (!p) return res.status(404).json({ error: 'Programme introuvable' });
-        if (p.status === 'published') return res.status(409).json({ error: 'Clôturez le programme avant de le supprimer.' });
+        if (p.status !== 'draft') return res.status(409).json({ error: 'Seul un brouillon peut être supprimé (un programme publié ou clôturé est un document émargé).' });
         try {
             await qRun('DELETE FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
             res.json({ ok: true });
@@ -219,6 +283,7 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     // ───────────────────────── Statut : publish / close ────────────────────────
     app.post('/api/shift-programs/:id/publish', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const id = parseInt(req.params.id, 10);
         const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
         if (!p) return res.status(404).json({ error: 'Programme introuvable' });
@@ -234,10 +299,12 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
 
     app.post('/api/shift-programs/:id/close', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const id = parseInt(req.params.id, 10);
         const p = await qOne('SELECT status FROM shift_programs WHERE id = ? AND enterpriseId = ?', [id, eid]);
         if (!p) return res.status(404).json({ error: 'Programme introuvable' });
         if (p.status === 'closed') return res.status(409).json({ error: 'Programme déjà clôturé' });
+        if (p.status !== 'published') return res.status(409).json({ error: 'Publiez le programme avant de le clôturer.' });
         try {
             await qRun(
                 `UPDATE shift_programs SET status = 'closed', closedAt = datetime('now'), updatedAt = datetime('now') WHERE id = ?`,
@@ -250,8 +317,9 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     // ───────────────────────── Tâches ──────────────────────────────────────────
     app.post('/api/shift-programs/:id/tasks', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const id = parseInt(req.params.id, 10);
-        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        if (!(await openProgram(eid, id, res))) return;
         const t = sanitizeTask(req.body || {});
         if (!t.drillId) return res.status(400).json({ error: 'Foreuse requise (drillId)' });
         try {
@@ -266,16 +334,25 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         const eid = reqEid(req, res); if (!eid) return;
         const id = parseInt(req.params.id, 10);
         const taskId = parseInt(req.params.taskId, 10);
-        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        const prog = await openProgram(eid, id, res); if (!prog) return;
         const body = req.body || {};
+        const statusOnly = body.status && ['planned', 'in_progress', 'done', 'skipped'].includes(body.status);
+        if (statusOnly ? !hasRole(req, STATUS_ROLES) : !hasRole(req, MANAGE_ROLES)) {
+            return res.status(403).json({ error: statusOnly ? 'Vous ne pouvez pas changer le statut des tâches.' : 'Réservé à l\'encadrement (superviseur, ingénieur, direction).' });
+        }
+        if (statusOnly && prog.status !== 'published' && !hasRole(req, MANAGE_ROLES)) {
+            return res.status(409).json({ error: 'Le programme n\'est pas encore publié.' });
+        }
+        const before = await qOne('SELECT status FROM shift_program_tasks WHERE id = ? AND programId = ?', [taskId, id]);
+        if (!before) return res.status(404).json({ error: 'Tâche introuvable' });
         // Deux modes : édition des données (tasks complète), ou changement de statut seul.
         if (body.status && ['planned', 'in_progress', 'done', 'skipped'].includes(body.status)) {
             // Mise à jour du statut (par l'opérateur ou superviseur)
             const patch = [];
             const params = [];
             patch.push('status = ?'); params.push(body.status);
-            if (body.status === 'in_progress' && !body.startedAt) { patch.push('startedAt = COALESCE(startedAt, datetime("now"))'); }
-            if (body.status === 'done') { patch.push('completedAt = COALESCE(completedAt, datetime("now"))'); }
+            if (body.status === 'in_progress' && !body.startedAt) { patch.push("startedAt = COALESCE(startedAt, datetime('now'))"); }
+            if (body.status === 'done') { patch.push("completedAt = COALESCE(completedAt, datetime('now'))"); }
             if (body.actualMeters != null) { patch.push('actualMeters = ?'); params.push(Math.max(0, parseFloat(body.actualMeters) || 0)); }
             if (body.actualHoles != null) { patch.push('actualHoles = ?'); params.push(Math.max(0, parseInt(body.actualHoles, 10) || 0)); }
             if (body.completionNote != null) { patch.push('completionNote = ?'); params.push(String(body.completionNote)); }
@@ -285,7 +362,7 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                 await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
                 // Tâche de maintenance clôturée : journaliser dans maintenanceHistory
                 // pour garder la trace côté module Maintenance (MTBF/MTTR, coût, technicien).
-                if (body.status === 'done') {
+                if (body.status === 'done' && before.status !== 'done') {   // une seule fois dans l'historique
                     try {
                         const t = await qOne('SELECT * FROM shift_program_tasks WHERE id = ?', [taskId]);
                         const p = await qOne('SELECT date FROM shift_programs WHERE id = ?', [id]);
@@ -296,7 +373,7 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                                 [eid, t.maintenanceScheduleId || null, t.drillId, (p && p.date) || new Date().toISOString().slice(0, 10),
                                  t.maintenanceType || 'intervention', t.instructions || '', 0,
-                                 Number(t.estimatedHours) || 0, t.operatorName || '',
+                                 Number(t.estimatedHours) || 0, t.operatorName || '',   // durée = estimée (pas de chrono réel)
                                  'Depuis programme de poste #' + id + ' — ' + (t.completionNote || body.completionNote || '')]
                             );
                         }
@@ -329,7 +406,8 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         const eid = reqEid(req, res); if (!eid) return;
         const id = parseInt(req.params.id, 10);
         const taskId = parseInt(req.params.taskId, 10);
-        if (!(await ownsProgram(eid, id))) return res.status(404).json({ error: 'Programme introuvable' });
+        if (!requireManage(req, res)) return;
+        if (!(await openProgram(eid, id, res))) return;
         try {
             await qRun('DELETE FROM shift_program_tasks WHERE id = ? AND programId = ?', [taskId, id]);
             await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
@@ -340,13 +418,15 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     // ───────────────────────── Copie depuis un programme antérieur ─────────────
     app.post('/api/shift-programs/copy-from', async (req, res) => {
         const eid = reqEid(req, res); if (!eid) return;
+        if (!requireManage(req, res)) return;
         const { sourceId, targetDate, targetShift, targetSiteId } = req.body || {};
-        if (!sourceId || !targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        if (!sourceId || !validDate(targetDate)) {
             return res.status(400).json({ error: 'sourceId et targetDate (YYYY-MM-DD) requis' });
         }
         const sh = sanitizeShift(targetShift);
         const sid = targetSiteId ? parseInt(targetSiteId, 10) : null;
         try {
+            if (!(await siteOk(eid, sid))) return res.status(400).json({ error: 'Site inconnu pour cette entreprise' });
             const source = await qOne('SELECT * FROM shift_programs WHERE id = ? AND enterpriseId = ?', [parseInt(sourceId, 10), eid]);
             if (!source) return res.status(404).json({ error: 'Programme source introuvable' });
             const exists = await qOne(

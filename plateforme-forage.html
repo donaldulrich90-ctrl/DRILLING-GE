@@ -9379,12 +9379,18 @@
         };
         var _spStatusBadge = function (st) {
             var m = { draft: ['#64748b', 'Brouillon'], published: ['#10b981', 'Publié'], closed: ['#3b82f6', 'Clôturé'] };
-            var v = m[st] || [st, '#6b7280'];
+            var v = m[st] || ['#6b7280', st];
             return '<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
         };
+        // Droits (identiques au serveur) : l'encadrement prépare et pilote ; foreurs et aides-foreurs
+        // démarrent / terminent leurs tâches ; les autres comptes consultent.
+        function _spRole() { try { return (currentUser && currentUser.role) || ''; } catch (e) { return ''; } }
+        function _spIsTop() { try { return !!(currentUser && (currentUser.isSuperAdmin || currentUser.isPlatformOwner)); } catch (e) { return false; } }
+        function spCanManage() { return _spIsTop() || ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'platform_owner'].indexOf(_spRole()) >= 0; }
+        function spCanStatus() { return spCanManage() || ['foreur', 'aideforeur'].indexOf(_spRole()) >= 0; }
         var _spTaskStatusBadge = function (st) {
             var m = { planned: ['#64748b', '◯ À faire'], in_progress: ['#f59e0b', '⏱ En cours'], done: ['#10b981', '✓ Terminée'], skipped: ['#ef4444', '✗ Sautée'] };
-            var v = m[st] || [st, '#6b7280'];
+            var v = m[st] || ['#6b7280', st];
             return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
         };
         var _spPriorityBadge = function (p) {
@@ -9436,8 +9442,8 @@
                 +   '</select></label>'
                 + '<label class="block"><span class="text-slate-400 text-xs">Site</span>'
                 +   '<select id="spSite" onchange="_spState.siteId=this.value;renderShiftProgram()" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + siteOpts + '</select></label>'
-                + '<div class="flex gap-2"><button type="button" onclick="_spOpenNewProgram()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">+ Nouveau</button>'
-                +   '<button type="button" onclick="_spCopyFromYesterday()" class="bg-indigo-700 hover:bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">📋 Copier d\'hier</button></div>'
+                + (spCanManage() ? '<div class="flex gap-2"><button type="button" onclick="_spOpenNewProgram()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">+ Nouveau</button>'
+                +   '<button type="button" onclick="_spCopyFromYesterday()" class="bg-indigo-700 hover:bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">📋 Copier d\'hier</button></div>' : '<div></div>')
                 + '</div>';
 
             // Filtrage côté client (par shift + site si précisé)
@@ -9486,7 +9492,7 @@
         function _spRenderDetail() {
             var p = _spState.current;
             if (!p) return '<div class="text-slate-400">Aucun programme.</div>';
-            var canEdit = p.status !== 'closed';
+            var canEdit = p.status !== 'closed' && spCanManage();
             var header = '<div class="border border-slate-700 rounded-xl p-4 mb-4 bg-slate-800/50">'
                 + '<div class="flex flex-wrap justify-between items-start gap-3 mb-3">'
                 +   '<div><h3 class="text-lg font-bold text-white">' + _spEscH(_spShiftLabel(p.shift)) + ' · ' + _spEscH(p.date) + ' ' + _spStatusBadge(p.status) + '</h3>'
@@ -9496,8 +9502,8 @@
                 +   '</div>'
                 +   '<div class="flex gap-2 flex-wrap">'
                 +     '<button type="button" onclick="_spPrintProgram()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded text-sm">🖨 Imprimer</button>'
-                +     (p.status === 'draft' ? '<button type="button" onclick="_spPublish()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-sm">📢 Publier</button>' : '')
-                +     (p.status === 'published' ? '<button type="button" onclick="_spClose()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-sm">🔒 Clôturer</button>' : '')
+                +     (p.status === 'draft' && spCanManage() ? '<button type="button" onclick="_spPublish()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-sm">📢 Publier</button>' : '')
+                +     (p.status === 'published' && spCanManage() ? '<button type="button" onclick="_spClose()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-sm">🔒 Clôturer</button>' : '')
                 +     (canEdit ? '<button type="button" onclick="_spAddTask()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded text-sm">+ Tâche</button>' : '')
                 +   '</div>'
                 + '</div>'
@@ -9520,7 +9526,7 @@
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold text-amber-400">' + (s.inProgress || 0) + '</div><div class="text-xs text-slate-400">En cours</div></div>'
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-amber-200">⛏ ' + drl.done + '/' + drl.total + '</div><div class="text-xs text-slate-400">Forage · ' + Math.round(s.actualMeters || 0) + '/' + Math.round(s.plannedMeters || 0) + ' m</div></div>'
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-blue-300">🔧 ' + maint.done + '/' + maint.total + '</div><div class="text-xs text-slate-400">Maintenance · ' + Math.round(maint.estimatedHours || 0) + ' h</div></div>'
-                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold" style="color:' + barColor + '">' + (s.completionPct || 0) + '%</div><div class="text-xs text-slate-400">Avancement</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold" style="color:' + barColor + '">' + (s.completionPct || 0) + '%</div><div class="text-xs text-slate-400">Avancement' + (s.skipped ? ' · ' + s.skipped + ' sautée(s)' : '') + '</div></div>'
                 + '</div>';
         }
 
@@ -9529,7 +9535,9 @@
             var canDone = t.status === 'in_progress' || t.status === 'planned';
             var canSkip = t.status !== 'done' && t.status !== 'skipped';
             var p = _spState.current;
-            var canEdit = p && p.status !== 'closed';
+            var canEdit = p && p.status !== 'closed' && spCanManage();
+            // Statut : programme publié (ou encadrement sur un brouillon), jamais après clôture.
+            var canAct = p && p.status !== 'closed' && spCanStatus() && (p.status === 'published' || spCanManage());
             var isMaint = t.taskType === 'maintenance';
             var kindBadge = isMaint
                 ? '<span style="padding:2px 8px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;font-size:10px">🔧 MAINTENANCE</span>'
@@ -9552,8 +9560,15 @@
                     + '</div>';
             }
             var realization = '';
-            if (t.actualMeters != null || t.actualHoles != null) {
-                realization = '<p class="text-xs text-emerald-300 mt-1">✅ Réalisé : ' + (t.actualMeters != null ? t.actualMeters + ' m' : '') + (t.actualHoles != null ? ' / ' + t.actualHoles + ' trous' : '') + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>';
+            var fmtM = function (v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 1 }); };
+            if (!isMaint && t.dailyMeters != null) {
+                // Saisie journalière = source de vérité
+                realization = '<p class="text-xs text-emerald-300 mt-1">✅ Réalisé (saisie journalière) : ' + fmtM(t.dailyMeters) + ' m / ' + (t.dailyHoles || 0) + ' trous'
+                    + (t.plannedMeters > 0 ? ' · ' + Math.round(t.dailyMeters / t.plannedMeters * 100) + ' % de l\'objectif' : '')
+                    + (t.actualMeters != null && Math.abs(Number(t.actualMeters) - Number(t.dailyMeters)) > 0.05 ? ' <span class="text-orange-300">(déclaré sur la tâche : ' + fmtM(t.actualMeters) + ' m)</span>' : '')
+                    + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>';
+            } else if (t.actualMeters != null || t.actualHoles != null) {
+                realization = '<p class="text-xs text-amber-300 mt-1">✅ Réalisé déclaré (pas encore de saisie journalière) : ' + (t.actualMeters != null ? fmtM(t.actualMeters) + ' m' : '') + (t.actualHoles != null ? ' / ' + t.actualHoles + ' trous' : '') + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>';
             } else if (t.status === 'done' && t.completionNote) {
                 realization = '<p class="text-xs text-emerald-300 mt-1">✅ ' + _spEscH(t.completionNote) + '</p>';
             }
@@ -9572,9 +9587,9 @@
                 +   realization
                 +   '</div>'
                 +   '<div class="flex gap-1 flex-wrap">'
-                +     (canStart && canEdit ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'in_progress\')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-2 py-1 rounded">⏱ Démarrer</button>' : '')
-                +     (canDone && canEdit ? '<button type="button" onclick="_spTaskDone(' + t.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-2 py-1 rounded">✓ Terminer</button>' : '')
-                +     (canSkip && canEdit ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'skipped\')" class="bg-slate-600 hover:bg-slate-500 text-white text-xs px-2 py-1 rounded">✗ Sauter</button>' : '')
+                +     (canStart && canAct ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'in_progress\')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-2 py-1 rounded">⏱ Démarrer</button>' : '')
+                +     (canDone && canAct ? '<button type="button" onclick="_spTaskDone(' + t.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-2 py-1 rounded">✓ Terminer</button>' : '')
+                +     (canSkip && canAct ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'skipped\')" class="bg-slate-600 hover:bg-slate-500 text-white text-xs px-2 py-1 rounded">✗ Sauter</button>' : '')
                 +     (canEdit ? '<button type="button" onclick="_spEditTask(' + t.id + ')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-2 py-1 rounded">✏</button>' : '')
                 +     (canEdit ? '<button type="button" onclick="_spRemoveTask(' + t.id + ')" class="text-red-400 text-xs px-2 py-1">🗑</button>' : '')
                 +   '</div>'
@@ -9706,7 +9721,7 @@
                 +   '<div><div class="k">N° tâches</div><div class="v">' + (s.total || 0) + '  <span style="font-weight:400;color:#64748b">(⛏ ' + drl.total + ' · 🔧 ' + maint.total + ')</span></div></div>'
                 +   '<div><div class="k">Objectif forage</div><div class="v">' + Math.round(s.plannedMeters || 0) + ' m · ' + Math.round(s.plannedHoles || 0) + ' trous</div></div>'
                 +   '<div><div class="k">Temps maintenance</div><div class="v">' + Math.round(maint.estimatedHours || 0) + ' h estimées</div></div>'
-                +   '<div style="grid-column: span 2"><div class="k">Avancement</div><div class="v">' + (s.completionPct || 0) + '% — Terminées ' + (s.done || 0) + ' / En cours ' + (s.inProgress || 0) + ' / À faire ' + (s.planned || 0) + '</div></div>'
+                +   '<div style="grid-column: span 2"><div class="k">Avancement</div><div class="v">' + (s.completionPct || 0) + '% — Terminées ' + (s.done || 0) + ' / En cours ' + (s.inProgress || 0) + ' / À faire ' + (s.planned || 0) + (s.skipped ? ' / Sautées ' + s.skipped : '') + '</div></div>'
                 + '</div>'
                 + (p.notes ? '<p class="notes-free"><strong>Notes générales :</strong> ' + esc(p.notes) + '</p>' : '')
                 + '<h2 class="sec">Tâches par opérateur</h2>'
@@ -9763,14 +9778,20 @@
                 var note = prompt('Compte-rendu d\'intervention (ce qui a été fait, pièces changées, observations) ?', '');
                 if (note === null) return;
                 payload.completionNote = note || '';
+            } else if (t && t.dailyMeters != null) {
+                // Les mètres et trous viennent de la saisie journalière : rien à retaper.
+                var dnote1 = prompt('Réalisé d\'après la saisie journalière : ' + t.dailyMeters + ' m / ' + (t.dailyHoles || 0) + ' trous.\nNote de fin (optionnelle) ?', '');
+                if (dnote1 === null) return;
+                payload.completionNote = dnote1 || '';
             } else {
-                var m = prompt('Mètres réalisés ?', t && t.plannedMeters ? String(t.plannedMeters) : '');
+                // Pas encore de saisie journalière : déclaration provisoire (sans valeur proposée, rien n'est inventé).
+                var m = prompt('Pas encore de saisie journalière pour cette foreuse.\nMètres réalisés (provisoire, laissez vide si inconnu) ?', '');
                 if (m === null) return;
-                var h = prompt('Trous réalisés ?', t && t.plannedHoles ? String(t.plannedHoles) : '');
+                var h = prompt('Trous réalisés (provisoire, laissez vide si inconnu) ?', '');
                 if (h === null) return;
                 var dnote = prompt('Note de fin (optionnelle) ?', '');
-                payload.actualMeters = parseFloat(m) || 0;
-                payload.actualHoles = parseInt(h, 10) || 0;
+                if (String(m).trim() !== '' && isFinite(parseFloat(String(m).replace(',', '.')))) payload.actualMeters = parseFloat(String(m).replace(',', '.'));
+                if (String(h).trim() !== '' && isFinite(parseInt(h, 10))) payload.actualHoles = parseInt(h, 10);
                 payload.completionNote = dnote || '';
             }
             try { await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, payload); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
