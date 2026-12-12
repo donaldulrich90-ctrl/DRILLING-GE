@@ -43,9 +43,10 @@ for (const t of ['shift_programs', 'shift_program_tasks']) {
     raw.exec('CREATE TABLE ' + t + ' (' + m[1] + ')');
 }
 raw.exec(`INSERT INTO shift_programs (id, enterpriseId, siteId, date, shift, status, supervisorName) VALUES (1, 4, 1, '2026-12-12', 'day', 'published', 'SAWADOGO');
-  INSERT INTO shift_program_tasks (programId, drillId, operatorName, plannedMeters, status, taskType) VALUES
-   (1, 'W-DR07', 'KABORE', 300, 'done', 'drilling'), (1, 'W-DR10', 'OUEDRAOGO', 250, 'in_progress', 'drilling'),
-   (1, 'W-DR10', 'TECH', 0, 'planned', 'maintenance');`);
+  INSERT INTO shift_program_tasks (programId, drillId, operatorName, plannedMeters, status, taskType, location, patternId, plannedHoles, instructions, hseNotes, orderIndex) VALUES
+   (1, 'W-DR07', 'KABORE', 300, 'done', 'drilling', 'Fosse Nord · gradin 285', 'P17-239-233-306', 25, 'Commencer par la rangée A', 'Bord de gradin balisé', 2),
+   (1, 'W-DR10', 'OUEDRAOGO', 250, 'in_progress', 'drilling', 'Fosse Sud · gradin 270', 'P12-201', 20, '', '', 1),
+   (1, 'W-DR10', 'TECH', 0, 'planned', 'maintenance', 'Atelier', '', 0, 'Révision 250 h', '', 3);`);
 const routes = {};
 const app = { get: (p, ...h) => { routes['GET ' + p] = h; }, post: (p, ...h) => { routes['POST ' + p] = h; } };
 (function (m) { (typeof m === 'function' ? m : (m.registerMetrics || m.register))(app); })(require('../ge-metrics.js'));
@@ -70,6 +71,12 @@ function call(query, key = 'svc-test') {
     const d7 = b.foreuses.find((x) => x.foreuse === 'W-DR07');
     assert.strictEqual(d7.operateur, 'KABORE'); assert.strictEqual(d7.trous, 21); assert.strictEqual(d7.saisie, 'approved');
     assert.ok(!b.foreuses.find((x) => x.foreuse === 'X-01'));
+    assert.strictEqual(b.positions.length, 3);
+    assert.deepStrictEqual(b.positions.map((x) => x.foreuse), ['W-DR10', 'W-DR07', 'W-DR10'], 'ordre du programme');
+    const p7 = b.positions[1];
+    assert.strictEqual(p7.emplacement, 'Fosse Nord · gradin 285'); assert.strictEqual(p7.pattern, 'P17-239-233-306');
+    assert.strictEqual(p7.trous_prevus, 25); assert.strictEqual(p7.hse, 'Bord de gradin balisé'); assert.strictEqual(p7.type, 'forage');
+    assert.strictEqual(b.positions[2].type, 'maintenance');
     const j = await call({ enterpriseId: '4', date: '2026-12-12' });
     assert.strictEqual(j.body.totaux.realise_m, 412.5, 'journée = jour + nuit');
     console.log('✅ Service poste (forage) : OK');

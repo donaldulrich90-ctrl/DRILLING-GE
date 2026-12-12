@@ -109,7 +109,19 @@ function registerMetrics(app) {
                 taches: { total: tasks.length, terminees: st.done || 0, en_cours: st.in_progress || 0, a_faire: st.planned || 0, sautees: st.skipped || 0 },
                 totaux: { realise_m: sum('realise_m'), objectif_m: sum('objectif_m'), trous: sum('trous'), pannes_h: sum('pannes_h'),
                           attentes_h: sum('attentes_h'), foreuses_actives: list.filter((x) => x.postes > 0).length, postes_saisis: daily.length },
-                foreuses: list
+                foreuses: list,
+                // Planning de positionnement : où va chaque foreuse, sur quel pattern, avec quelles consignes.
+                positions: tasks.slice().sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0) || a.id - b.id).map((t) => {
+                    const prog = programs.find((p) => p.id === t.programId) || {};
+                    return {
+                        foreuse: String(t.drillId), type: t.taskType === 'maintenance' ? 'maintenance' : 'forage',
+                        operateur: t.operatorName || '', emplacement: t.location || '', pattern: t.patternId || '',
+                        trous_prevus: Number(t.plannedHoles) || 0, metres_prevus: Number(t.plannedMeters) || 0,
+                        priorite: Number(t.priority) || 2, statut: t.status, consignes: t.instructions || '',
+                        hse: t.hseNotes || '', maintenance: t.maintenanceType || '', heures_estimees: Number(t.estimatedHours) || 0,
+                        poste: prog.shift || 'journée', site: prog.siteName || ''
+                    };
+                })
             });
         } catch (e) { res.status(500).json({ error: e.message }); }
     });
