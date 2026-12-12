@@ -1358,6 +1358,7 @@
                     <button type="button" onclick="showMainView('import_plan')" class="ged-nav-item main-nav-btn" id="nav-import_plan">⬇ &nbsp;Import plan</button>
                     <button type="button" onclick="showMainView('connections')" class="ged-nav-item main-nav-btn" id="nav-connections">⌁ &nbsp;Connexions machines</button>
                     <button type="button" onclick="showMainView('assignments')" class="ged-nav-item main-nav-btn" id="nav-assignments">◉ &nbsp;Affectations terrain</button>
+                    <button type="button" onclick="showMainView('shift_program')" class="ged-nav-item main-nav-btn" id="nav-shift_program">📋 &nbsp;Programme de poste</button>
                     <button type="button" onclick="showMainView('maintenance')" class="ged-nav-item main-nav-btn" id="nav-maintenance">◆ &nbsp;Maintenance</button>
                     <button type="button" onclick="showMainView('bit_sharpening')" class="ged-nav-item main-nav-btn" id="nav-bit_sharpening">⬡ &nbsp;Affûtage des bits</button>
                     <button type="button" onclick="showMainView('consumables')" class="ged-nav-item main-nav-btn" id="nav-consumables">◫ &nbsp;Consommables</button>
@@ -1724,6 +1725,14 @@
                 <p class="text-slate-400 text-sm">Deux niveaux : <strong>Bureau central (Ouagadougou)</strong> qui achète et expédie, <strong>Magasins de chantier</strong> qui reçoivent, consomment et demandent du réapprovisionnement.</p>
             </div>
             <div id="stockMultiContent" class="ged-content-panel p-6 rounded-xl"></div>
+        </div>
+
+        <div id="mainView-shift_program" class="main-view hidden">
+            <div class="mb-5">
+                <h2 class="text-2xl font-semibold mb-1">📋 Programme de poste</h2>
+                <p class="text-slate-400 text-sm">Planifiez le travail de chaque opérateur pour chaque <strong>date × shift</strong>. Le superviseur suit l'avancement en temps réel, l'opérateur voit sa mission en ouvrant la saisie journalière.</p>
+            </div>
+            <div id="shiftProgramContent" class="ged-content-panel p-6 rounded-xl"></div>
         </div>
 
         <div id="mainView-accounts" class="main-view hidden">
@@ -4450,6 +4459,8 @@
                     </div>
                 </div>
                 <form id="dailyEntryForm" class="flex flex-col min-h-0 flex-1" onsubmit="saveDailyEntry(event)">
+                    <!-- Bandeau « Programme de poste » (rempli dynamiquement si une tâche est prévue pour date×shift×machine) -->
+                    <div id="dailyEntryShiftProgramBanner" class="hidden mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/5 shrink-0"></div>
                     <div class="daily-entry-context py-3 mb-3 bg-slate-900/60 border border-slate-600 rounded-lg shrink-0 space-y-3">
                         <p class="text-slate-400 text-xs font-medium">Identifiez le poste. Pré-enregistrez à tout moment, puis complétez la saisie avant de la terminer.</p>
                     <div class="daily-entry-context-fields">
@@ -6324,6 +6335,7 @@
                 'nav-rh': 'restrictRH',
                 'nav-inventory': 'restrictInventory',
                 'nav-stock_multi': 'restrictStockMulti',
+                'nav-shift_program': 'restrictShiftProgram',
                 'nav-clients': 'restrictClients',
                 'nav-sites': 'restrictSites',
                 'nav-translator': 'restrictTranslator',
@@ -6331,7 +6343,7 @@
                 'nav-company_info': 'restrictCompanyInfo',
                 'nav-accounts': 'restrictAccounts'
             };
-            var allNavButtons = ['nav-dashboard', 'nav-forage_plan', 'nav-import_plan', 'nav-ecosystem', 'nav-connections', 'nav-assignments', 'nav-maintenance', 'nav-bit_sharpening', 'nav-consumables', 'nav-hse', 'nav-ug_forage', 'nav-ug_exploitation', 'nav-ug_securite', 'nav-carriere', 'nav-analytics', 'nav-planification', 'nav-besoins', 'nav-rentabilite', 'nav-depenses_pm', 'nav-payments', 'nav-soustraitants', 'nav-fleet_light', 'nav-petty_cash', 'nav-invoices', 'nav-contracts', 'nav-enterprises', 'nav-sites', 'nav-revenue', 'nav-site_meals', 'nav-reports', 'nav-project_overview', 'nav-rh', 'nav-inventory', 'nav-stock_multi', 'nav-accounts', 'nav-clients', 'nav-translator', 'nav-team_chat', 'nav-company_info'];
+            var allNavButtons = ['nav-dashboard', 'nav-forage_plan', 'nav-import_plan', 'nav-ecosystem', 'nav-connections', 'nav-assignments', 'nav-maintenance', 'nav-bit_sharpening', 'nav-consumables', 'nav-hse', 'nav-ug_forage', 'nav-ug_exploitation', 'nav-ug_securite', 'nav-carriere', 'nav-analytics', 'nav-planification', 'nav-besoins', 'nav-rentabilite', 'nav-depenses_pm', 'nav-payments', 'nav-soustraitants', 'nav-fleet_light', 'nav-petty_cash', 'nav-invoices', 'nav-contracts', 'nav-enterprises', 'nav-sites', 'nav-revenue', 'nav-site_meals', 'nav-reports', 'nav-project_overview', 'nav-rh', 'nav-inventory', 'nav-stock_multi', 'nav-shift_program', 'nav-accounts', 'nav-clients', 'nav-translator', 'nav-team_chat', 'nav-company_info'];
 
             if (isPlatformBillingOnlyUser(currentUser)) {
                 allNavButtons.forEach(function(btnId) {
@@ -6458,6 +6470,7 @@
                 'nav-rh': ['superviseur', 'gestionnaire', 'gestionnaire_site'].includes(currentUser.role),
                 'nav-inventory': ['gestionnaire', 'gestionnaire_site', 'superviseur'].includes(currentUser.role),
                 'nav-stock_multi': ['gestionnaire', 'gestionnaire_site', 'superviseur', 'administratif'].includes(currentUser.role),
+                'nav-shift_program': ['gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'foreur', 'aideforeur'].includes(currentUser.role),
                 'nav-clients': ['gestionnaire', 'gestionnaire_site', 'administratif'].includes(currentUser.role),
                 'nav-sites': ['gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur'].includes(currentUser.role),
                 'nav-translator': ['foreur', 'aideforeur', 'superviseur', 'ingenieur', 'gestionnaire', 'gestionnaire_site', 'santesecurite', 'admin', 'administratif'].includes(currentUser.role),
@@ -6585,7 +6598,7 @@
                 view !== 'enterprises' && !GED_NEW_MANAGED_VIEWS[view] && subNav.indexOf(view) < 0) {
                 view = 'dashboard';
             }
-            var views = ['consumables', 'dashboard', 'connections', 'assignments', 'maintenance', 'bit_sharpening', 'invoices', 'payments', 'contracts', 'sites', 'enterprises', 'revenue', 'site_meals', 'reports', 'project_overview', 'planification', 'besoins', 'rh', 'inventory', 'stock_multi', 'accounts', 'clients', 'translator', 'team_chat', 'company_info', 'forage_plan', 'import_plan', 'ecosystem', 'rentabilite', 'depenses_pm', 'analytics', 'hse', 'souterrain', 'ug_forage', 'ug_securite', 'soustraitants', 'fleet_light', 'petty_cash', 'weekly_report'];
+            var views = ['consumables', 'dashboard', 'connections', 'assignments', 'maintenance', 'bit_sharpening', 'invoices', 'payments', 'contracts', 'sites', 'enterprises', 'revenue', 'site_meals', 'reports', 'project_overview', 'planification', 'besoins', 'rh', 'inventory', 'stock_multi', 'shift_program', 'accounts', 'clients', 'translator', 'team_chat', 'company_info', 'forage_plan', 'import_plan', 'ecosystem', 'rentabilite', 'depenses_pm', 'analytics', 'hse', 'souterrain', 'ug_forage', 'ug_securite', 'soustraitants', 'fleet_light', 'petty_cash', 'weekly_report'];
             views.forEach(function(v) {
                 var el = document.getElementById('mainView-' + v);
                 if (el) el.classList.add('hidden');
@@ -9344,6 +9357,370 @@
             } catch (e) { alert(e.message); }
         };
 
+        // ============================================================
+        // PROGRAMME DE POSTE (v1)
+        // Un programme par (date, shift, site) avec des tâches par opérateur.
+        // Le superviseur publie, l'opérateur démarre / termine ses tâches,
+        // tout le monde voit l'avancement en temps réel.
+        // ============================================================
+        var _spState = {
+            date: '', shift: '', siteId: '',
+            programs: [],          // liste des programmes du jour
+            current: null          // programme ouvert (détail + tâches + summary)
+        };
+        var _spEscH = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+        var _spShiftLabel = function (s) {
+            if (s === 'day') return 'Jour (6h-18h)';
+            if (s === 'night') return 'Nuit (18h-6h)';
+            if (s === '1') return 'Équipe 1 (6h-14h)';
+            if (s === '2') return 'Équipe 2 (14h-22h)';
+            if (s === '3') return 'Équipe 3 (22h-6h)';
+            return 'Journée complète';
+        };
+        var _spStatusBadge = function (st) {
+            var m = { draft: ['#64748b', 'Brouillon'], published: ['#10b981', 'Publié'], closed: ['#3b82f6', 'Clôturé'] };
+            var v = m[st] || [st, '#6b7280'];
+            return '<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
+        };
+        var _spTaskStatusBadge = function (st) {
+            var m = { planned: ['#64748b', '◯ À faire'], in_progress: ['#f59e0b', '⏱ En cours'], done: ['#10b981', '✓ Terminée'], skipped: ['#ef4444', '✗ Sautée'] };
+            var v = m[st] || [st, '#6b7280'];
+            return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
+        };
+        var _spPriorityBadge = function (p) {
+            var m = { 1: ['#ef4444', '🔴 Haute'], 2: ['#64748b', 'Normale'], 3: ['#3b82f6', 'Basse'] };
+            var v = m[p] || m[2];
+            return '<span style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
+        };
+        function _spTodayStr() { try { return (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(new Date()) : new Date().toISOString().slice(0, 10); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+        function _spYesterdayStr() {
+            var d = new Date(); d.setDate(d.getDate() - 1);
+            try { return (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(d) : d.toISOString().slice(0, 10); } catch (e) { return d.toISOString().slice(0, 10); }
+        }
+
+        function renderShiftProgram() {
+            var el = document.getElementById('shiftProgramContent');
+            if (!el) return;
+            if (!_spState.date) _spState.date = _spTodayStr();
+            if (_spState.siteId == null || _spState.siteId === '') {
+                _spState.siteId = (typeof currentSiteId !== 'undefined' && currentSiteId != null) ? currentSiteId : '';
+            }
+            el.innerHTML = '<div class="text-center text-slate-400 py-8">Chargement…</div>';
+            _spLoadPrograms().then(function () { _spRenderBody(el); });
+        }
+        window.renderShiftProgram = renderShiftProgram;
+
+        async function _spLoadPrograms() {
+            if (!(window.API && window.API.ShiftPrograms && window.API.getAuthToken && window.API.getAuthToken())) { _spState.programs = []; return; }
+            try {
+                _spState.programs = await window.API.ShiftPrograms.list({ date: _spState.date });
+            } catch (e) { _spState.programs = []; console.warn('Programmes:', e); }
+        }
+
+        async function _spLoadProgram(id) {
+            try { _spState.current = await window.API.ShiftPrograms.get(id); return _spState.current; }
+            catch (e) { alert(e.message); return null; }
+        }
+
+        function _spRenderBody(el) {
+            var siteOpts = '<option value="">— Tous les sites —</option>' +
+                ((typeof sites !== 'undefined' ? sites : []).map(function (s) {
+                    return '<option value="' + s.id + '"' + (String(s.id) === String(_spState.siteId) ? ' selected' : '') + '>' + _spEscH(s.name || s.code) + '</option>';
+                }).join(''));
+            var toolbar = '<div class="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-3 mb-5 items-end">'
+                + '<label class="block"><span class="text-slate-400 text-xs">Date</span>'
+                +   '<input type="date" id="spDate" value="' + _spState.date + '" onchange="_spState.date=this.value;renderShiftProgram()" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                + '<label class="block"><span class="text-slate-400 text-xs">Shift</span>'
+                +   '<select id="spShift" onchange="_spState.shift=this.value;renderShiftProgram()" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">'
+                +     ['', 'day', 'night'].map(function (v) { return '<option value="' + v + '"' + (v === _spState.shift ? ' selected' : '') + '>' + _spShiftLabel(v) + '</option>'; }).join('')
+                +   '</select></label>'
+                + '<label class="block"><span class="text-slate-400 text-xs">Site</span>'
+                +   '<select id="spSite" onchange="_spState.siteId=this.value;renderShiftProgram()" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + siteOpts + '</select></label>'
+                + '<div class="flex gap-2"><button type="button" onclick="_spOpenNewProgram()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">+ Nouveau</button>'
+                +   '<button type="button" onclick="_spCopyFromYesterday()" class="bg-indigo-700 hover:bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm whitespace-nowrap">📋 Copier d\'hier</button></div>'
+                + '</div>';
+
+            // Filtrage côté client (par shift + site si précisé)
+            var list = (_spState.programs || []).filter(function (p) {
+                if (_spState.shift !== '' && _spState.shift != null && p.shift !== _spState.shift) return false;
+                if (_spState.siteId !== '' && _spState.siteId != null && String(p.siteId || '') !== String(_spState.siteId)) return false;
+                return true;
+            });
+
+            // Si un programme est ouvert et pas dans la liste du jour, on le laisse quand même
+            if (_spState.current) {
+                el.innerHTML = toolbar + '<button type="button" onclick="_spState.current=null;renderShiftProgram()" class="text-slate-400 hover:text-white text-sm mb-3">← Retour à la liste</button>' + _spRenderDetail();
+                return;
+            }
+
+            var listHtml = '';
+            if (!list.length) {
+                listHtml = '<div class="text-center text-slate-500 py-10">'
+                    + '<p class="text-lg mb-2">Aucun programme pour ' + _spEscH(_spState.date) + '</p>'
+                    + '<p class="text-sm">Cliquez <strong>+ Nouveau</strong> pour en créer un, ou <strong>📋 Copier d\'hier</strong> pour partir du programme de la veille.</p>'
+                    + '</div>';
+            } else {
+                listHtml = '<div class="space-y-3">' + list.map(function (p) {
+                    var pct = p.taskCount > 0 ? Math.round((p.doneCount / p.taskCount) * 100) : 0;
+                    var barColor = pct >= 80 ? '#10b981' : pct >= 40 ? '#f59e0b' : '#64748b';
+                    return '<div class="border border-slate-700 rounded-lg p-4 hover:border-amber-500 cursor-pointer" onclick="_spOpenProgram(' + p.id + ')">'
+                        + '<div class="flex flex-wrap justify-between items-start gap-3">'
+                        +   '<div class="flex-1"><div class="flex items-center gap-2 mb-1">'
+                        +     '<span class="font-semibold text-white">' + _spEscH(_spShiftLabel(p.shift)) + '</span>'
+                        +     _spStatusBadge(p.status)
+                        +     (p.siteName ? '<span class="text-slate-400 text-xs">' + _spEscH(p.siteName) + '</span>' : '')
+                        +   '</div>'
+                        +   (p.supervisorName ? '<p class="text-xs text-slate-400">Superviseur : ' + _spEscH(p.supervisorName) + '</p>' : '')
+                        +   (p.notes ? '<p class="text-xs text-slate-500 italic mt-1">' + _spEscH(p.notes) + '</p>' : '')
+                        +   '</div>'
+                        +   '<div class="text-right min-w-[150px]"><div class="text-xs text-slate-400 mb-1">' + p.doneCount + '/' + p.taskCount + ' tâches</div>'
+                        +     '<div class="h-2 bg-slate-800 rounded overflow-hidden"><div style="width:' + pct + '%;background:' + barColor + '" class="h-full"></div></div>'
+                        +     '<div class="text-xs mt-1" style="color:' + barColor + '">' + pct + '%</div>'
+                        +   '</div>'
+                        + '</div></div>';
+                }).join('') + '</div>';
+            }
+            el.innerHTML = toolbar + listHtml;
+        }
+
+        function _spRenderDetail() {
+            var p = _spState.current;
+            if (!p) return '<div class="text-slate-400">Aucun programme.</div>';
+            var canEdit = p.status !== 'closed';
+            var header = '<div class="border border-slate-700 rounded-xl p-4 mb-4 bg-slate-800/50">'
+                + '<div class="flex flex-wrap justify-between items-start gap-3 mb-3">'
+                +   '<div><h3 class="text-lg font-bold text-white">' + _spEscH(_spShiftLabel(p.shift)) + ' · ' + _spEscH(p.date) + ' ' + _spStatusBadge(p.status) + '</h3>'
+                +     (p.siteName ? '<p class="text-sm text-slate-400">Site : ' + _spEscH(p.siteName) + '</p>' : '')
+                +     (p.supervisorName ? '<p class="text-sm text-slate-400">Superviseur : ' + _spEscH(p.supervisorName) + '</p>' : '')
+                +     (p.notes ? '<p class="text-xs text-slate-300 mt-1 italic">' + _spEscH(p.notes) + '</p>' : '')
+                +   '</div>'
+                +   '<div class="flex gap-2 flex-wrap">'
+                +     (p.status === 'draft' ? '<button type="button" onclick="_spPublish()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-sm">📢 Publier</button>' : '')
+                +     (p.status === 'published' ? '<button type="button" onclick="_spClose()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-sm">🔒 Clôturer</button>' : '')
+                +     (canEdit ? '<button type="button" onclick="_spAddTask()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded text-sm">+ Tâche</button>' : '')
+                +   '</div>'
+                + '</div>'
+                + _spRenderSummary(p.summary)
+                + '</div>';
+            var tasks = (p.tasks || []).slice().sort(function (a, b) { return (a.orderIndex || 0) - (b.orderIndex || 0) || (a.priority - b.priority); });
+            var tasksHtml = tasks.length
+                ? '<div class="space-y-2">' + tasks.map(_spRenderTaskCard).join('') + '</div>'
+                : '<div class="text-center text-slate-500 py-8">Aucune tâche. Cliquez <strong>+ Tâche</strong> pour en ajouter.</div>';
+            return header + '<h4 class="text-sm font-semibold text-slate-300 mb-2 uppercase tracking-widest">Tâches par opérateur</h4>' + tasksHtml;
+        }
+
+        function _spRenderSummary(s) {
+            if (!s) return '';
+            var barColor = s.completionPct >= 80 ? '#10b981' : s.completionPct >= 40 ? '#f59e0b' : '#64748b';
+            return '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold text-white">' + (s.done || 0) + '/' + (s.total || 0) + '</div><div class="text-xs text-slate-400">Terminées</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold text-amber-400">' + (s.inProgress || 0) + '</div><div class="text-xs text-slate-400">En cours</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-white">' + Math.round(s.actualMeters || 0) + ' / ' + Math.round(s.plannedMeters || 0) + ' m</div><div class="text-xs text-slate-400">Métrage</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold" style="color:' + barColor + '">' + (s.completionPct || 0) + '%</div><div class="text-xs text-slate-400">Avancement</div></div>'
+                + '</div>';
+        }
+
+        function _spRenderTaskCard(t) {
+            var canStart = t.status === 'planned';
+            var canDone = t.status === 'in_progress' || t.status === 'planned';
+            var canSkip = t.status !== 'done' && t.status !== 'skipped';
+            var p = _spState.current;
+            var canEdit = p && p.status !== 'closed';
+            return '<div class="border border-slate-700 rounded-lg p-3 bg-slate-800/40">'
+                + '<div class="flex flex-wrap justify-between items-start gap-2 mb-2">'
+                +   '<div class="flex-1 min-w-[200px]"><div class="flex flex-wrap items-center gap-2 mb-1">'
+                +     '<span class="font-mono text-amber-300">' + _spEscH(t.drillId) + '</span>'
+                +     '<span class="text-white font-semibold">' + _spEscH(t.operatorName || '—') + '</span>'
+                +     _spPriorityBadge(t.priority)
+                +     _spTaskStatusBadge(t.status)
+                +   '</div>'
+                +   '<div class="text-xs text-slate-400">'
+                +     (t.location ? '📍 ' + _spEscH(t.location) + ' ' : '')
+                +     (t.patternId ? '· <span class="text-amber-200">' + _spEscH(t.patternId) + '</span> ' : '')
+                +     (t.plannedMeters > 0 ? '· 🎯 ' + t.plannedMeters + ' m planifiés' : '')
+                +     (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
+                +   '</div>'
+                +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + _spEscH(t.instructions) + '</p>' : '')
+                +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + _spEscH(t.hseNotes) + '</p>' : '')
+                +   (t.actualMeters != null ? '<p class="text-xs text-emerald-300 mt-1">✅ Réalisé : ' + t.actualMeters + ' m' + (t.actualHoles != null ? ' / ' + t.actualHoles + ' trous' : '') + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>' : '')
+                +   '</div>'
+                +   '<div class="flex gap-1 flex-wrap">'
+                +     (canStart && canEdit ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'in_progress\')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-2 py-1 rounded">⏱ Démarrer</button>' : '')
+                +     (canDone && canEdit ? '<button type="button" onclick="_spTaskDone(' + t.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-2 py-1 rounded">✓ Terminer</button>' : '')
+                +     (canSkip && canEdit ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'skipped\')" class="bg-slate-600 hover:bg-slate-500 text-white text-xs px-2 py-1 rounded">✗ Sauter</button>' : '')
+                +     (canEdit ? '<button type="button" onclick="_spEditTask(' + t.id + ')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs px-2 py-1 rounded">✏</button>' : '')
+                +     (canEdit ? '<button type="button" onclick="_spRemoveTask(' + t.id + ')" class="text-red-400 text-xs px-2 py-1">🗑</button>' : '')
+                +   '</div>'
+                + '</div></div>';
+        }
+
+        // ── Actions ─────────────────────────────────────────────────
+        window._spOpenProgram = async function (id) { var p = await _spLoadProgram(id); if (p) renderShiftProgram(); };
+        window._spPublish = async function () {
+            if (!_spState.current) return;
+            if (!(_spState.current.tasks || []).length) { alert('Ajoutez au moins une tâche avant de publier.'); return; }
+            if (!confirm('Publier ce programme ? Les opérateurs pourront commencer leurs tâches.')) return;
+            try { await window.API.ShiftPrograms.publish(_spState.current.id); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            catch (e) { alert(e.message); }
+        };
+        window._spClose = async function () {
+            if (!_spState.current) return;
+            if (!confirm('Clôturer ce programme ? Il deviendra consultable mais non modifiable.')) return;
+            try { await window.API.ShiftPrograms.close(_spState.current.id); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            catch (e) { alert(e.message); }
+        };
+        window._spTaskStatus = async function (taskId, status) {
+            if (!_spState.current) return;
+            try { await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, { status: status }); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            catch (e) { alert(e.message); }
+        };
+        window._spTaskDone = async function (taskId) {
+            if (!_spState.current) return;
+            var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
+            var m = prompt('Mètres réalisés ?', t && t.plannedMeters ? String(t.plannedMeters) : '');
+            if (m === null) return;
+            var h = prompt('Trous réalisés ?', t && t.plannedHoles ? String(t.plannedHoles) : '');
+            if (h === null) return;
+            var note = prompt('Note de fin (optionnelle) ?', '');
+            try { await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, { status: 'done', actualMeters: parseFloat(m) || 0, actualHoles: parseInt(h, 10) || 0, completionNote: note || '' }); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            catch (e) { alert(e.message); }
+        };
+        window._spRemoveTask = async function (taskId) {
+            if (!_spState.current) return;
+            if (!confirm('Retirer cette tâche ?')) return;
+            try { await window.API.ShiftPrograms.removeTask(_spState.current.id, taskId); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            catch (e) { alert(e.message); }
+        };
+
+        // ── Formulaires : nouveau programme, nouvelle tâche, copie ────
+        window._spOpenNewProgram = function () {
+            var ex = document.getElementById('spNewProgModal'); if (ex) ex.remove();
+            var siteOpts = '<option value="">—</option>' + ((typeof sites !== 'undefined' ? sites : []).map(function (s) { return '<option value="' + s.id + '"' + (String(s.id) === String(_spState.siteId) ? ' selected' : '') + '>' + _spEscH(s.name || s.code) + '</option>'; }).join(''));
+            var m = document.createElement('div');
+            m.id = 'spNewProgModal';
+            m.className = 'fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[130] p-4';
+            m.innerHTML = '<div class="ged-modal-panel p-6 rounded-xl w-full max-w-lg">'
+                + '<div class="flex justify-between items-center mb-3"><h3 class="text-lg font-bold">Nouveau programme de poste</h3>'
+                +   '<button type="button" onclick="document.getElementById(\'spNewProgModal\').remove()" class="text-slate-400 hover:text-white text-2xl">&times;</button></div>'
+                + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Date *</span><input type="date" id="spNpDate" value="' + _spState.date + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Shift</span><select id="spNpShift" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">'
+                +     ['', 'day', 'night'].map(function (v) { return '<option value="' + v + '"' + (v === _spState.shift ? ' selected' : '') + '>' + _spShiftLabel(v) + '</option>'; }).join('')
+                +   '</select></label>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Site</span><select id="spNpSite" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + siteOpts + '</select></label>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Superviseur</span><input type="text" id="spNpSup" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Nom du superviseur en charge"></label>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Notes générales</span><textarea id="spNpNotes" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></textarea></label>'
+                + '</div>'
+                + '<div class="flex gap-2 justify-end mt-4">'
+                +   '<button type="button" onclick="document.getElementById(\'spNewProgModal\').remove()" class="bg-slate-600 hover:bg-slate-500 px-4 py-2 rounded-lg text-sm">Annuler</button>'
+                +   '<button type="button" onclick="_spSubmitNewProgram()" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg text-sm font-semibold">Créer</button>'
+                + '</div></div>';
+            document.body.appendChild(m);
+        };
+        window._spSubmitNewProgram = async function () {
+            var date = (document.getElementById('spNpDate') || {}).value;
+            if (!date) { alert('Date requise'); return; }
+            var payload = {
+                date: date,
+                shift: (document.getElementById('spNpShift') || {}).value || '',
+                siteId: (document.getElementById('spNpSite') || {}).value || null,
+                supervisorName: (document.getElementById('spNpSup') || {}).value || '',
+                notes: (document.getElementById('spNpNotes') || {}).value || '',
+                tasks: []
+            };
+            try {
+                var r = await window.API.ShiftPrograms.create(payload);
+                var ex = document.getElementById('spNewProgModal'); if (ex) ex.remove();
+                _spState.date = date;
+                await _spLoadProgram(r.id);
+                renderShiftProgram();
+            } catch (e) { alert(e.message); }
+        };
+
+        window._spCopyFromYesterday = async function () {
+            try {
+                var yesterday = _spYesterdayStr();
+                var list = await window.API.ShiftPrograms.list({ date: yesterday });
+                if (!list.length) { alert('Aucun programme hier (' + yesterday + ') à copier.'); return; }
+                // Si plusieurs programmes hier, on prend le premier qui matche notre shift/site, sinon le premier
+                var src = list.find(function (p) { return p.shift === _spState.shift && String(p.siteId || '') === String(_spState.siteId || ''); }) || list[0];
+                if (!confirm('Copier le programme du ' + yesterday + ' (' + _spShiftLabel(src.shift) + ') vers aujourd\'hui ' + _spState.date + ' ?')) return;
+                var r = await window.API.ShiftPrograms.copyFrom(src.id, _spState.date, _spState.shift || src.shift, _spState.siteId || src.siteId || null);
+                await _spLoadProgram(r.id);
+                renderShiftProgram();
+            } catch (e) { alert(e.message); }
+        };
+
+        window._spAddTask = function (editing) {
+            if (!_spState.current) return;
+            var t = editing || { drillId: '', operatorName: '', location: '', patternId: '', plannedMeters: 0, plannedHoles: 0, priority: 2, instructions: '', hseNotes: '' };
+            var ex = document.getElementById('spTaskModal'); if (ex) ex.remove();
+            var drillOpts = '<option value="">—</option>' + ((typeof drills !== 'undefined' ? drills : []).map(function (d) {
+                return '<option value="' + _spEscH(d.id) + '"' + (d.id === t.drillId ? ' selected' : '') + '>' + _spEscH(d.id) + ' — ' + _spEscH(d.location || '') + '</option>';
+            }).join(''));
+            var empOpts = '<option value="">— (saisir à la main) —</option>' + ((typeof employees !== 'undefined' ? employees : []).filter(function (e) { return (e.role || '').match(/foreur|operateur|aide/i); }).map(function (e) {
+                var nm = ((e.firstName || '') + ' ' + (e.lastName || '')).trim();
+                return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(t.operatorEmployeeId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
+            }).join(''));
+            var isEdit = !!editing;
+            var m = document.createElement('div');
+            m.id = 'spTaskModal';
+            m.className = 'fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[130] p-4';
+            m.innerHTML = '<div class="ged-modal-panel p-6 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">'
+                + '<div class="flex justify-between items-center mb-3"><h3 class="text-lg font-bold">' + (isEdit ? 'Modifier' : 'Ajouter') + ' une tâche</h3>'
+                +   '<button type="button" onclick="document.getElementById(\'spTaskModal\').remove()" class="text-slate-400 hover:text-white text-2xl">&times;</button></div>'
+                + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Foreuse *</span><select id="spTkDrill" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + drillOpts + '</select></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Priorité</span><select id="spTkPrio" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">'
+                +     [[1,'🔴 Haute'],[2,'Normale'],[3,'Basse']].map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === t.priority ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
+                +   '</select></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Opérateur (depuis RH)</span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Nom de l\'opérateur *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Fosse / Lieu</span><input type="text" list="fossesDatalist" id="spTkLoc" value="' + _spEscH(t.location || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Pattern</span><input type="text" id="spTkPat" value="' + _spEscH(t.patternId || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17-239-233-306"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Objectif mètres</span><input type="number" step="0.1" min="0" id="spTkM" value="' + (t.plannedMeters || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs">Objectif trous</span><input type="number" step="1" min="0" id="spTkH" value="' + (t.plannedHoles || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Consignes de travail</span><textarea id="spTkInstr" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Que faire, dans quel ordre, calibre, méthode…">' + _spEscH(t.instructions || '') + '</textarea></label>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">🦺 Consignes HSE</span><textarea id="spTkHSE" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Zones à surveiller, EPI particuliers, risques du jour…">' + _spEscH(t.hseNotes || '') + '</textarea></label>'
+                + '</div>'
+                + '<div class="flex gap-2 justify-end mt-4">'
+                +   '<button type="button" onclick="document.getElementById(\'spTaskModal\').remove()" class="bg-slate-600 hover:bg-slate-500 px-4 py-2 rounded-lg text-sm">Annuler</button>'
+                +   '<button type="button" onclick="_spSubmitTask(' + (isEdit ? editing.id : 'null') + ')" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg text-sm font-semibold">Enregistrer</button>'
+                + '</div></div>';
+            document.body.appendChild(m);
+        };
+        window._spEditTask = function (taskId) {
+            var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
+            if (t) _spAddTask(t);
+        };
+        window._spSubmitTask = async function (taskId) {
+            if (!_spState.current) return;
+            var drillId = (document.getElementById('spTkDrill') || {}).value;
+            var operatorName = (document.getElementById('spTkOpName') || {}).value;
+            if (!drillId) { alert('Foreuse requise'); return; }
+            if (!operatorName.trim()) { alert('Nom de l\'opérateur requis'); return; }
+            var emp = (document.getElementById('spTkEmp') || {}).value;
+            var payload = {
+                drillId: drillId,
+                operatorEmployeeId: emp ? parseInt(emp, 10) : null,
+                operatorName: operatorName,
+                location: (document.getElementById('spTkLoc') || {}).value || '',
+                patternId: (document.getElementById('spTkPat') || {}).value || '',
+                plannedMeters: parseFloat((document.getElementById('spTkM') || {}).value) || 0,
+                plannedHoles: parseInt((document.getElementById('spTkH') || {}).value, 10) || 0,
+                priority: parseInt((document.getElementById('spTkPrio') || {}).value, 10) || 2,
+                instructions: (document.getElementById('spTkInstr') || {}).value || '',
+                hseNotes: (document.getElementById('spTkHSE') || {}).value || ''
+            };
+            try {
+                if (taskId && taskId !== 'null') await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, payload);
+                else await window.API.ShiftPrograms.addTask(_spState.current.id, payload);
+                var ex = document.getElementById('spTaskModal'); if (ex) ex.remove();
+                await _spLoadProgram(_spState.current.id);
+                renderShiftProgram();
+            } catch (e) { alert(e.message); }
+        };
+
         function renderSouterrain() {
             // Alimente les trois vues du domaine Souterrain (forage / exploitation / sécurité).
             if (!document.getElementById('ugForageContent') && !document.getElementById('ugExploitationContent') && !document.getElementById('ugSecuriteContent')) return;
@@ -10882,6 +11259,8 @@
                 renderInventory();
             } else if (view === 'stock_multi') {
                 renderStockMulti();
+            } else if (view === 'shift_program') {
+                renderShiftProgram();
             } else if (view === 'accounts') {
                 renderAccounts();
                 try { if (typeof syncLoadStatus === 'function') syncLoadStatus(); } catch (e) {}
@@ -32481,7 +32860,57 @@
             var sh = (shiftEl && shiftEl.value) || '';
             var dateTxt = d ? formatDate(d) : '—';
             el.innerHTML = '<span class="text-slate-200">Saisie :</span> <strong class="text-white">' + escapeHtmlReportCell(dateTxt) + '</strong> · <span class="text-slate-200">Équipe :</span> <strong class="text-white">' + escapeHtmlReportCell(getShiftLabelForReport(sh)) + '</strong>';
+            try { refreshDailyEntryShiftProgramBanner(); } catch (e) {}
         }
+
+        // Cherche s'il existe un programme publié pour (date, shift, drillId) ouvert dans le modal,
+        // et affiche la tâche prévue (opérateur, fosse, mètres, consignes, HSE).
+        async function refreshDailyEntryShiftProgramBanner() {
+            var banner = document.getElementById('dailyEntryShiftProgramBanner');
+            if (!banner) return;
+            if (!(window.API && window.API.ShiftPrograms && window.API.getAuthToken && window.API.getAuthToken())) {
+                banner.classList.add('hidden'); return;
+            }
+            var date = (document.getElementById('dailyEntryDate') || {}).value || '';
+            var machineId = (document.getElementById('dailyEntryMachineId') || {}).value || '';
+            var shift = (document.getElementById('dailyEntryShift') || {}).value || '';
+            if (!date || !machineId) { banner.classList.add('hidden'); banner.innerHTML = ''; return; }
+            try {
+                var list = await window.API.ShiftPrograms.list({ date: date, shift: shift });
+                var pub = (list || []).filter(function (p) { return p.status === 'published' || p.status === 'closed'; });
+                if (!pub.length) { banner.classList.add('hidden'); banner.innerHTML = ''; return; }
+                // Cherche une tâche dont drillId match la machine ouverte, dans tous les programmes publiés du jour+shift
+                var found = null;
+                for (var i = 0; i < pub.length; i++) {
+                    var det = await window.API.ShiftPrograms.get(pub[i].id);
+                    var t = (det.tasks || []).find(function (x) { return x.drillId === machineId; });
+                    if (t) { found = { program: det, task: t }; break; }
+                }
+                if (!found) { banner.classList.add('hidden'); banner.innerHTML = ''; return; }
+                var t = found.task, p = found.program;
+                var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+                var html = '<div class="flex items-start gap-3">'
+                    + '<div class="text-2xl">📋</div>'
+                    + '<div class="flex-1">'
+                    +   '<div class="flex flex-wrap items-center gap-2 mb-1">'
+                    +     '<strong class="text-amber-300">Programme prévu</strong>'
+                    +     '<span class="text-xs text-slate-400">' + esc(_spShiftLabel(p.shift)) + '</span>'
+                    +     (p.supervisorName ? '<span class="text-xs text-slate-400">· Sup. ' + esc(p.supervisorName) + '</span>' : '')
+                    +   '</div>'
+                    +   '<div class="text-sm text-white"><strong>' + esc(t.operatorName || '—') + '</strong>'
+                    +     (t.location ? ' · 📍 ' + esc(t.location) : '')
+                    +     (t.patternId ? ' · <span class="text-amber-200">' + esc(t.patternId) + '</span>' : '')
+                    +     (t.plannedMeters > 0 ? ' · 🎯 ' + t.plannedMeters + ' m' : '')
+                    +     (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
+                    +   '</div>'
+                    +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + esc(t.instructions) + '</p>' : '')
+                    +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + esc(t.hseNotes) + '</p>' : '')
+                    + '</div></div>';
+                banner.innerHTML = html;
+                banner.classList.remove('hidden');
+            } catch (e) { banner.classList.add('hidden'); banner.innerHTML = ''; }
+        }
+        window.refreshDailyEntryShiftProgramBanner = refreshDailyEntryShiftProgramBanner;
 
         // ---- Saisies datées dans le futur (erreur de frappe) : bandeau de correction ----
         function geFutureDailyRecords() {

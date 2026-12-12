@@ -962,6 +962,32 @@ const StockConsumptionAPI = {
         return r.json();
     }
 };
+// Programme de poste : organisation du shift (date × shift × site)
+// avec tâches par opérateur, suivi d'avancement par le superviseur.
+const ShiftProgramsAPI = {
+    async list(filters) {
+        const q = new URLSearchParams();
+        if (filters) { for (const [k, v] of Object.entries(filters)) if (v != null && v !== '') q.set(k, String(v)); }
+        const r = await wrFetch('/shift-programs' + (q.toString() ? '?' + q.toString() : ''));
+        if (!r.ok) throw new Error('Programmes : ' + r.status);
+        return r.json();
+    },
+    async get(id)         { const r = await wrFetch('/shift-programs/' + id); if (!r.ok) throw new Error('Programme : ' + r.status); return r.json(); },
+    async create(data)    { const r = await wrFetch('/shift-programs', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Création : ' + r.status); } return r.json(); },
+    async update(id, d)   { const r = await wrFetch('/shift-programs/' + id, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(d) }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'MAJ : ' + r.status); } return r.json(); },
+    async remove(id)      { const r = await wrFetch('/shift-programs/' + id, { method: 'DELETE' }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Suppression : ' + r.status); } return r.json(); },
+    async publish(id)     { const r = await wrFetch('/shift-programs/' + id + '/publish', { method: 'POST' }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Publication : ' + r.status); } return r.json(); },
+    async close(id)       { const r = await wrFetch('/shift-programs/' + id + '/close', { method: 'POST' }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Clôture : ' + r.status); } return r.json(); },
+    async addTask(id, t)  { const r = await wrFetch('/shift-programs/' + id + '/tasks', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(t) }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Ajout tâche : ' + r.status); } return r.json(); },
+    async updateTask(id, taskId, t) { const r = await wrFetch('/shift-programs/' + id + '/tasks/' + taskId, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(t) }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'MAJ tâche : ' + r.status); } return r.json(); },
+    async removeTask(id, taskId) { const r = await wrFetch('/shift-programs/' + id + '/tasks/' + taskId, { method: 'DELETE' }); if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Suppression tâche : ' + r.status); } return r.json(); },
+    async copyFrom(sourceId, targetDate, targetShift, targetSiteId) {
+        const r = await wrFetch('/shift-programs/copy-from', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ sourceId, targetDate, targetShift, targetSiteId }) });
+        if (!r.ok) { const b = await r.json().catch(()=>({})); throw new Error(b.error || 'Copie : ' + r.status); }
+        return r.json();
+    }
+};
+
 const StockReplenishmentAPI = {
     async list()         { const r = await wrFetch('/stock-replenishment-requests'); if (!r.ok) throw new Error('Demandes : ' + r.status); return r.json(); },
     async get(id)        { const r = await wrFetch('/stock-replenishment-requests/' + id); if (!r.ok) throw new Error('Demande : ' + r.status); return r.json(); },
@@ -1013,6 +1039,7 @@ if (typeof window !== 'undefined') {
         StockTransfers: StockTransfersAPI,
         StockReplenishment: StockReplenishmentAPI,
         StockConsumption: StockConsumptionAPI,
+        ShiftPrograms: ShiftProgramsAPI,
         loadAllData,
         saveAllData
     };

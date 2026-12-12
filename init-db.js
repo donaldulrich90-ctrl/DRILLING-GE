@@ -975,6 +975,63 @@ db.serialize(() => {
         if (err) console.error('Erreur stock_replenishment_items:', err);
         else console.log('✅ Table stock_replenishment_items');
     });
+    // Programme de poste : chaque (date × shift × site) et ses tâches par opérateur
+    db.run(`
+        CREATE TABLE IF NOT EXISTS shift_programs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            enterpriseId INTEGER NOT NULL,
+            siteId INTEGER,
+            date TEXT NOT NULL,
+            shift TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'draft',
+            supervisorUsername TEXT DEFAULT '',
+            supervisorName TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            createdByUsername TEXT DEFAULT '',
+            publishedAt TEXT,
+            closedAt TEXT,
+            createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
+            updatedAt TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (enterpriseId) REFERENCES enterprises(id),
+            FOREIGN KEY (siteId) REFERENCES sites(id)
+        )
+    `, (err) => {
+        if (err) console.error('Erreur shift_programs:', err);
+        else console.log('✅ Table shift_programs');
+    });
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_shift_programs_unique
+            ON shift_programs (enterpriseId, COALESCE(siteId, 0), date, shift)`,
+        (err) => { if (err && !String(err.message).includes('already exists')) console.error('Index shift_programs:', err); });
+    db.run(`
+        CREATE TABLE IF NOT EXISTS shift_program_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            programId INTEGER NOT NULL,
+            drillId TEXT NOT NULL,
+            operatorEmployeeId INTEGER,
+            operatorName TEXT DEFAULT '',
+            operatorRole TEXT DEFAULT 'foreur',
+            location TEXT DEFAULT '',
+            patternId TEXT DEFAULT '',
+            plannedMeters REAL DEFAULT 0,
+            plannedHoles INTEGER DEFAULT 0,
+            priority INTEGER DEFAULT 2,
+            instructions TEXT DEFAULT '',
+            hseNotes TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'planned',
+            startedAt TEXT,
+            completedAt TEXT,
+            actualMeters REAL,
+            actualHoles INTEGER,
+            completionNote TEXT DEFAULT '',
+            orderIndex INTEGER DEFAULT 0,
+            createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
+            FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id)
+        )
+    `, (err) => {
+        if (err) console.error('Erreur shift_program_tasks:', err);
+        else console.log('✅ Table shift_program_tasks');
+    });
 
     function migrateIgnoreDup(sql, label) {
         db.run(sql, (e) => {

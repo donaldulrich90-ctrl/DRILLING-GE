@@ -437,6 +437,56 @@ const migrations = [
         notes TEXT DEFAULT '',
         FOREIGN KEY (requestId) REFERENCES stock_replenishment_requests(id) ON DELETE CASCADE
     )` },
+    // ─── Programme de poste : organisation des opérateurs par shift ─────────────
+    // Chaque programme = (date, shift, site) et contient des tâches assignées à
+    // un opérateur sur une foreuse. Le superviseur voit l'avancement temps réel,
+    // l'opérateur voit SA mission en ouvrant la saisie journalière.
+    { name: 'shift_programs.table', sql: `CREATE TABLE IF NOT EXISTS shift_programs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        enterpriseId INTEGER NOT NULL,
+        siteId INTEGER,
+        date TEXT NOT NULL,
+        shift TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'draft',
+        supervisorUsername TEXT DEFAULT '',
+        supervisorName TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        createdByUsername TEXT DEFAULT '',
+        publishedAt TEXT,
+        closedAt TEXT,
+        createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
+        updatedAt TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (enterpriseId) REFERENCES enterprises(id),
+        FOREIGN KEY (siteId) REFERENCES sites(id)
+    )` },
+    { name: 'shift_programs.unique', sql: `
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_shift_programs_unique
+        ON shift_programs (enterpriseId, COALESCE(siteId, 0), date, shift)` },
+    { name: 'shift_program_tasks.table', sql: `CREATE TABLE IF NOT EXISTS shift_program_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        programId INTEGER NOT NULL,
+        drillId TEXT NOT NULL,
+        operatorEmployeeId INTEGER,
+        operatorName TEXT DEFAULT '',
+        operatorRole TEXT DEFAULT 'foreur',
+        location TEXT DEFAULT '',
+        patternId TEXT DEFAULT '',
+        plannedMeters REAL DEFAULT 0,
+        plannedHoles INTEGER DEFAULT 0,
+        priority INTEGER DEFAULT 2,
+        instructions TEXT DEFAULT '',
+        hseNotes TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'planned',
+        startedAt TEXT,
+        completedAt TEXT,
+        actualMeters REAL,
+        actualHoles INTEGER,
+        completionNote TEXT DEFAULT '',
+        orderIndex INTEGER DEFAULT 0,
+        createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
+        FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id)
+    )` },
     { name: 'stock_locations.seedCentral', sql: `
         INSERT INTO stock_locations (enterpriseId, name, kind, siteId, isActive, notes)
         SELECT e.id,
