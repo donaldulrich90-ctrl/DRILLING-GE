@@ -9495,6 +9495,7 @@
                 +     (p.notes ? '<p class="text-xs text-slate-300 mt-1 italic">' + _spEscH(p.notes) + '</p>' : '')
                 +   '</div>'
                 +   '<div class="flex gap-2 flex-wrap">'
+                +     '<button type="button" onclick="_spPrintProgram()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded text-sm">🖨 Imprimer</button>'
                 +     (p.status === 'draft' ? '<button type="button" onclick="_spPublish()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-sm">📢 Publier</button>' : '')
                 +     (p.status === 'published' ? '<button type="button" onclick="_spClose()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-sm">🔒 Clôturer</button>' : '')
                 +     (canEdit ? '<button type="button" onclick="_spAddTask()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded text-sm">+ Tâche</button>' : '')
@@ -9579,6 +9580,160 @@
                 +   '</div>'
                 + '</div></div>';
         }
+
+        // ── Impression A4 : document prêt à distribuer en briefing / émargement ──
+        // Ouvre une nouvelle fenêtre avec une mise en page sobre, déclenche l'impression.
+        // Depuis la boîte d'impression, Donald peut choisir « Enregistrer au format PDF »
+        // ou imprimer directement (noir & blanc OK).
+        window._spPrintProgram = function () {
+            var p = _spState.current;
+            if (!p) { alert('Ouvrez d\'abord un programme.'); return; }
+            var tasks = (p.tasks || []).slice().sort(function (a, b) {
+                return (a.orderIndex || 0) - (b.orderIndex || 0) || (a.priority - b.priority);
+            });
+            var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+            var entName = '';
+            try { entName = (companyInfo && companyInfo.name) || (window.API && window.API.getEnterpriseId ? '' : '') || ''; } catch (e) { entName = ''; }
+            try {
+                var ent = resolveCurrentEnterprise ? resolveCurrentEnterprise() : null;
+                if (!entName && ent) entName = ent.name || '';
+            } catch (e) {}
+            var siteName = '';
+            try {
+                if (p.siteId && typeof sites !== 'undefined') {
+                    var sx = sites.find(function (s) { return String(s.id) === String(p.siteId); });
+                    if (sx) siteName = sx.name || sx.code || '';
+                }
+            } catch (e) {}
+            if (!siteName && p.siteName) siteName = p.siteName;
+
+            var dateLabel = p.date;
+            try { if (typeof formatDate === 'function') dateLabel = formatDate(p.date); } catch (e) {}
+            var shiftLabel = _spShiftLabel(p.shift);
+            var s = p.summary || {};
+            var drl = s.drilling || { total: 0, done: 0 };
+            var maint = s.maintenance || { total: 0, done: 0, estimatedHours: 0 };
+
+            var prioLabel = function (p) { return p === 1 ? 'Haute' : p === 3 ? 'Basse' : 'Normale'; };
+            var mnTypeLabel = function (st) { return { planned: 'À faire', in_progress: 'En cours', done: 'Terminée', skipped: 'Sautée' }[st] || st; };
+
+            var rows = tasks.map(function (t, i) {
+                var isMnt = t.taskType === 'maintenance';
+                var kind = isMnt ? 'MAINT.' : 'FORAGE';
+                var target = isMnt
+                    ? ((t.maintenanceType || '—') + (t.estimatedHours > 0 ? ' · ' + t.estimatedHours + ' h est.' : ''))
+                    : [t.location || '—', t.patternId || '', (t.plannedMeters > 0 ? t.plannedMeters + ' m' : ''), (t.plannedHoles > 0 ? t.plannedHoles + ' tr.' : '')].filter(Boolean).join(' · ');
+                var instr = (t.instructions || '').trim();
+                var hse = (t.hseNotes || '').trim();
+                var notes = [];
+                if (instr) notes.push('<strong>🛠</strong> ' + esc(instr));
+                if (hse) notes.push('<strong>🦺 HSE</strong> ' + esc(hse));
+                return '<tr>'
+                    + '<td class="num">' + (i + 1) + '</td>'
+                    + '<td class="kind ' + (isMnt ? 'mnt' : 'drl') + '">' + kind + '</td>'
+                    + '<td class="prio prio-' + (t.priority || 2) + '">' + prioLabel(t.priority) + '</td>'
+                    + '<td class="drill">' + esc(t.drillId || '—') + '</td>'
+                    + '<td class="op">' + esc(t.operatorName || '—') + '</td>'
+                    + '<td class="target">' + esc(target) + '</td>'
+                    + '<td class="notes">' + (notes.join('<br>') || '—') + '</td>'
+                    + '<td class="sig">&nbsp;</td>'
+                    + '</tr>';
+            }).join('');
+
+            var css = ''
+                + '@page { size: A4; margin: 12mm 10mm; }'
+                + '* { box-sizing: border-box; }'
+                + 'body { font-family: -apple-system, "Segoe UI", Arial, sans-serif; font-size: 11px; color: #111; margin: 0; padding: 0; }'
+                + '.doc { max-width: 190mm; margin: 0 auto; }'
+                + 'header { border-bottom: 3px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }'
+                + 'header .title { font-size: 20px; font-weight: 800; letter-spacing: 1px; margin-bottom: 2px; }'
+                + 'header .sub { color: #475569; font-size: 11px; }'
+                + 'header .ent { float: right; text-align: right; font-size: 11px; color: #334155; }'
+                + 'header .ent .name { font-weight: 800; font-size: 13px; color: #0f172a; }'
+                + 'header::after { content: ""; display: table; clear: both; }'
+                + '.meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 14px; margin: 10px 0 14px; padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; }'
+                + '.meta .k { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: 1.2px; }'
+                + '.meta .v { font-size: 12px; font-weight: 600; color: #0f172a; }'
+                + 'h2.sec { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #334155; margin: 12px 0 6px; }'
+                + '.notes-free { border: 1px solid #cbd5e1; background: #f1f5f9; padding: 6px 10px; font-size: 11px; margin: 0 0 12px; border-radius: 4px; }'
+                + '.notes-free strong { color: #0f172a; }'
+                + 'table { width: 100%; border-collapse: collapse; }'
+                + 'thead th { background: #0f172a; color: #fff; padding: 6px 5px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }'
+                + 'tbody td { border-bottom: 1px solid #cbd5e1; padding: 6px 5px; vertical-align: top; font-size: 11px; }'
+                + 'tbody tr:nth-child(even) td { background: #f8fafc; }'
+                + '.num { width: 24px; text-align: center; font-weight: 700; color: #64748b; }'
+                + '.kind { width: 56px; font-weight: 800; font-size: 10px; text-align: center; color: #fff; }'
+                + '.kind.drl { background: #b45309; }'
+                + '.kind.mnt { background: #1d4ed8; }'
+                + '.prio { width: 60px; font-weight: 700; font-size: 10px; text-align: center; }'
+                + '.prio-1 { color: #b91c1c; }'
+                + '.prio-2 { color: #334155; }'
+                + '.prio-3 { color: #1d4ed8; }'
+                + '.drill { width: 60px; font-family: Menlo, monospace; font-weight: 700; color: #b45309; }'
+                + '.op { width: 130px; font-weight: 600; }'
+                + '.target { width: 140px; color: #334155; }'
+                + '.notes { font-size: 10px; color: #334155; line-height: 1.35; }'
+                + '.sig { width: 90px; border-left: 1px dashed #94a3b8; }'
+                + '.sign-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18mm; }'
+                + '.sign-row .box { border-top: 1px solid #334155; padding-top: 4px; font-size: 10px; color: #475569; text-align: center; }'
+                + 'footer { margin-top: 10mm; font-size: 9px; color: #64748b; display: flex; justify-content: space-between; }'
+                + '@media print { .no-print { display: none !important; } }'
+                + '.toolbar { background: #0f172a; color: #fff; padding: 10px 14px; text-align: center; position: sticky; top: 0; }'
+                + '.toolbar button { background: #F5B800; color: #0f172a; border: 0; padding: 8px 18px; border-radius: 4px; font-weight: 700; cursor: pointer; font-size: 13px; margin: 0 4px; }'
+                + '.toolbar button.alt { background: #334155; color: #fff; }'
+                ;
+
+            var docHtml = '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+                + '<title>Programme de poste — ' + esc(p.date) + ' ' + esc(p.shift || 'J') + '</title>'
+                + '<style>' + css + '</style></head><body>'
+                + '<div class="toolbar no-print">'
+                +   '<button onclick="window.print()">🖨 Imprimer / Enregistrer en PDF</button>'
+                +   '<button class="alt" onclick="window.close()">Fermer</button>'
+                + '</div>'
+                + '<div class="doc">'
+                + '<header>'
+                +   '<div class="ent">'
+                +     (entName ? '<div class="name">' + esc(entName) + '</div>' : '')
+                +     '<div>Imprimé le ' + esc(new Date().toLocaleString('fr-FR')) + '</div>'
+                +   '</div>'
+                +   '<div class="title">PROGRAMME DE POSTE</div>'
+                +   '<div class="sub">' + esc(dateLabel) + ' — ' + esc(shiftLabel) + '</div>'
+                + '</header>'
+                + '<div class="meta">'
+                +   '<div><div class="k">Site</div><div class="v">' + esc(siteName || '—') + '</div></div>'
+                +   '<div><div class="k">Superviseur</div><div class="v">' + esc(p.supervisorName || '—') + '</div></div>'
+                +   '<div><div class="k">Statut</div><div class="v">' + esc({ draft: 'Brouillon', published: 'Publié', closed: 'Clôturé' }[p.status] || p.status) + '</div></div>'
+                +   '<div><div class="k">N° tâches</div><div class="v">' + (s.total || 0) + '  <span style="font-weight:400;color:#64748b">(⛏ ' + drl.total + ' · 🔧 ' + maint.total + ')</span></div></div>'
+                +   '<div><div class="k">Objectif forage</div><div class="v">' + Math.round(s.plannedMeters || 0) + ' m · ' + Math.round(s.plannedHoles || 0) + ' trous</div></div>'
+                +   '<div><div class="k">Temps maintenance</div><div class="v">' + Math.round(maint.estimatedHours || 0) + ' h estimées</div></div>'
+                +   '<div style="grid-column: span 2"><div class="k">Avancement</div><div class="v">' + (s.completionPct || 0) + '% — Terminées ' + (s.done || 0) + ' / En cours ' + (s.inProgress || 0) + ' / À faire ' + (s.planned || 0) + '</div></div>'
+                + '</div>'
+                + (p.notes ? '<p class="notes-free"><strong>Notes générales :</strong> ' + esc(p.notes) + '</p>' : '')
+                + '<h2 class="sec">Tâches par opérateur</h2>'
+                + '<table>'
+                +   '<thead><tr>'
+                +     '<th>#</th><th>Type</th><th>Priorité</th><th>Foreuse</th><th>Opérateur / Technicien</th><th>Lieu / Intervention</th><th>Consignes</th><th>Visa</th>'
+                +   '</tr></thead>'
+                +   '<tbody>' + (rows || '<tr><td colspan="8" style="text-align:center;padding:20px;color:#64748b">Aucune tâche</td></tr>') + '</tbody>'
+                + '</table>'
+                + '<div class="sign-row">'
+                +   '<div class="box">Superviseur ' + (p.supervisorName ? '(' + esc(p.supervisorName) + ')' : '') + '<br><br>&nbsp;</div>'
+                +   '<div class="box">Chef de projet<br><br>&nbsp;</div>'
+                + '</div>'
+                + '<footer>'
+                +   '<span>GEDRILLING · Programme de poste #' + p.id + '</span>'
+                +   '<span>' + esc(entName || '') + '</span>'
+                + '</footer>'
+                + '</div></body></html>';
+
+            var w = window.open('', '_blank', 'width=1000,height=800');
+            if (!w) { alert('Impossible d\'ouvrir la fenêtre d\'impression. Autorisez les pop-ups pour ce site.'); return; }
+            w.document.open();
+            w.document.write(docHtml);
+            w.document.close();
+            // Laisse le navigateur peindre, puis propose l'impression
+            setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 400);
+        };
 
         // ── Actions ─────────────────────────────────────────────────
         window._spOpenProgram = async function (id) { var p = await _spLoadProgram(id); if (p) renderShiftProgram(); };
