@@ -495,6 +495,9 @@ const migrations = [
     { name: 'shift_program_tasks.maintenanceType', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceType TEXT DEFAULT ''` },
     { name: 'shift_program_tasks.estimatedHours', sql: `ALTER TABLE shift_program_tasks ADD COLUMN estimatedHours REAL DEFAULT 0` },
     { name: 'shift_program_tasks.maintenanceScheduleId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceScheduleId INTEGER` },
+    { name: 'shift_program_tasks.helperEmployeeId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN helperEmployeeId INTEGER` },
+    { name: 'shift_program_tasks.helperName', sql: `ALTER TABLE shift_program_tasks ADD COLUMN helperName TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.issue', sql: `ALTER TABLE shift_program_tasks ADD COLUMN issue TEXT DEFAULT ''` },
     { name: 'stock_locations.seedCentral', sql: `
         INSERT INTO stock_locations (enterpriseId, name, kind, siteId, isActive, notes)
         SELECT e.id,

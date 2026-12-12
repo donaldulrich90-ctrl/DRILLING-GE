@@ -2743,9 +2743,10 @@ app.delete('/api/employees/:id', (req, res) => {
     const entId = getEnterpriseId(req);
     // Programme de poste : on garde le nom de l'opérateur sur ses tâches, on détache seulement le lien
     // (sinon la contrainte de clé étrangère bloque la suppression de l'employé).
-    db.run('UPDATE shift_program_tasks SET operatorEmployeeId = NULL WHERE operatorEmployeeId = ?' +
-           (entId !== null ? ' AND programId IN (SELECT id FROM shift_programs WHERE enterpriseId = ?)' : ''),
-           entId !== null ? [id, entId] : [id], () => deleteEmployeeRow());
+    const scope = entId !== null ? ' AND programId IN (SELECT id FROM shift_programs WHERE enterpriseId = ?)' : '';
+    const sp = entId !== null ? [id, entId] : [id];
+    db.run('UPDATE shift_program_tasks SET operatorEmployeeId = NULL WHERE operatorEmployeeId = ?' + scope, sp, () =>
+        db.run('UPDATE shift_program_tasks SET helperEmployeeId = NULL WHERE helperEmployeeId = ?' + scope, sp, () => deleteEmployeeRow()));
     function deleteEmployeeRow() {
     let sql = 'DELETE FROM employees WHERE id = ?';
     const vals = [id];
