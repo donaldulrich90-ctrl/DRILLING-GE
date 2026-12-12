@@ -41,6 +41,20 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         return !!r;
     }
 
+    // SQL/params d'insertion d'une tâche (utilisé par création programme, ajout tâche, copie).
+    function insertTaskSql(programId, t) {
+        return {
+            sql: `INSERT INTO shift_program_tasks
+                  (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
+                   plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex,
+                   taskType, maintenanceType, estimatedHours, maintenanceScheduleId)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)`,
+            params: [programId, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
+                     t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
+                     t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId]
+        };
+    }
+
     function sanitizeShift(s) {
         if (s == null) return '';
         const v = String(s).trim();
@@ -48,11 +62,12 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     }
 
     function sanitizeTask(t) {
+        const taskType = (t.taskType === 'maintenance') ? 'maintenance' : 'drilling';
         return {
             drillId: String(t.drillId || '').trim(),
             operatorEmployeeId: t.operatorEmployeeId ? parseInt(t.operatorEmployeeId, 10) : null,
             operatorName: String(t.operatorName || '').trim(),
-            operatorRole: String(t.operatorRole || 'foreur').trim(),
+            operatorRole: String(t.operatorRole || (taskType === 'maintenance' ? 'technicien' : 'foreur')).trim(),
             location: String(t.location || '').trim(),
             patternId: String(t.patternId || '').trim(),
             plannedMeters: Math.max(0, parseFloat(t.plannedMeters) || 0),
@@ -60,14 +75,19 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             priority: [1, 2, 3].includes(parseInt(t.priority, 10)) ? parseInt(t.priority, 10) : 2,
             instructions: String(t.instructions || ''),
             hseNotes: String(t.hseNotes || ''),
-            orderIndex: parseInt(t.orderIndex, 10) || 0
+            orderIndex: parseInt(t.orderIndex, 10) || 0,
+            taskType: taskType,
+            maintenanceType: String(t.maintenanceType || '').trim(),
+            estimatedHours: Math.max(0, parseFloat(t.estimatedHours) || 0),
+            maintenanceScheduleId: t.maintenanceScheduleId ? parseInt(t.maintenanceScheduleId, 10) : null
         };
     }
 
-    // Calcule un résumé de progression pour l'affichage (avancement global).
+    // Calcule un résumé de progression (avancement global + split drilling / maintenance).
     function summarizeTasks(tasks) {
         const s = { total: tasks.length, planned: 0, inProgress: 0, done: 0, skipped: 0,
-                    plannedMeters: 0, actualMeters: 0, plannedHoles: 0, actualHoles: 0 };
+                    plannedMeters: 0, actualMeters: 0, plannedHoles: 0, actualHoles: 0,
+                    drilling: { total: 0, done: 0 }, maintenance: { total: 0, done: 0, estimatedHours: 0 } };
         for (const t of tasks) {
             if (t.status === 'in_progress') s.inProgress++;
             else if (t.status === 'done') s.done++;
@@ -77,6 +97,14 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             s.plannedHoles += Number(t.plannedHoles) || 0;
             if (t.actualMeters != null) s.actualMeters += Number(t.actualMeters) || 0;
             if (t.actualHoles != null) s.actualHoles += Number(t.actualHoles) || 0;
+            if (t.taskType === 'maintenance') {
+                s.maintenance.total++;
+                if (t.status === 'done') s.maintenance.done++;
+                s.maintenance.estimatedHours += Number(t.estimatedHours) || 0;
+            } else {
+                s.drilling.total++;
+                if (t.status === 'done') s.drilling.done++;
+            }
         }
         s.completionPct = s.total ? Math.round(((s.done + s.skipped * 0.5) / s.total) * 100) : 0;
         return s;
@@ -147,14 +175,8 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                 for (const raw of tasks) {
                     const t = sanitizeTask(raw);
                     if (!t.drillId) continue;
-                    await qRun(
-                        `INSERT INTO shift_program_tasks
-                         (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
-                          plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
-                        [pid, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
-                         t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
-                    );
+                    const q = insertTaskSql(pid, t);
+                    await qRun(q.sql, q.params);
                 }
             }
             res.status(201).json({ id: pid });
@@ -233,14 +255,8 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
         const t = sanitizeTask(req.body || {});
         if (!t.drillId) return res.status(400).json({ error: 'Foreuse requise (drillId)' });
         try {
-            const r = await qRun(
-                `INSERT INTO shift_program_tasks
-                 (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
-                  plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
-                [id, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
-                 t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
-            );
+            const q = insertTaskSql(id, t);
+            const r = await qRun(q.sql, q.params);
             await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
             res.status(201).json({ id: r.lastID });
         } catch (e) { res.status(500).json({ error: e.message }); }
@@ -267,6 +283,25 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             try {
                 await qRun(`UPDATE shift_program_tasks SET ${patch.join(', ')} WHERE id = ? AND programId = ?`, params);
                 await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
+                // Tâche de maintenance clôturée : journaliser dans maintenanceHistory
+                // pour garder la trace côté module Maintenance (MTBF/MTTR, coût, technicien).
+                if (body.status === 'done') {
+                    try {
+                        const t = await qOne('SELECT * FROM shift_program_tasks WHERE id = ?', [taskId]);
+                        const p = await qOne('SELECT date FROM shift_programs WHERE id = ?', [id]);
+                        if (t && t.taskType === 'maintenance' && t.drillId) {
+                            await qRun(
+                                `INSERT INTO maintenanceHistory
+                                 (enterpriseId, scheduleId, machineId, date, type, description, cost, duration, technician, notes)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                [eid, t.maintenanceScheduleId || null, t.drillId, (p && p.date) || new Date().toISOString().slice(0, 10),
+                                 t.maintenanceType || 'intervention', t.instructions || '', 0,
+                                 Number(t.estimatedHours) || 0, t.operatorName || '',
+                                 'Depuis programme de poste #' + id + ' — ' + (t.completionNote || body.completionNote || '')]
+                            );
+                        }
+                    } catch (he) { console.warn('[shift-programs] maintenanceHistory :', he.message); }
+                }
                 return res.json({ ok: true });
             } catch (e) { return res.status(500).json({ error: e.message }); }
         }
@@ -277,10 +312,12 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                 `UPDATE shift_program_tasks
                  SET drillId = ?, operatorEmployeeId = ?, operatorName = ?, operatorRole = ?,
                      location = ?, patternId = ?, plannedMeters = ?, plannedHoles = ?,
-                     priority = ?, instructions = ?, hseNotes = ?, orderIndex = ?
+                     priority = ?, instructions = ?, hseNotes = ?, orderIndex = ?,
+                     taskType = ?, maintenanceType = ?, estimatedHours = ?, maintenanceScheduleId = ?
                  WHERE id = ? AND programId = ?`,
                 [t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
                  t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
+                 t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId,
                  taskId, id]
             );
             await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);
@@ -327,14 +364,8 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             const newId = ins.lastID;
             const tasks = await qAll('SELECT * FROM shift_program_tasks WHERE programId = ? ORDER BY orderIndex, id', [source.id]);
             for (const t of tasks) {
-                await qRun(
-                    `INSERT INTO shift_program_tasks
-                     (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
-                      plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?)`,
-                    [newId, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
-                     t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex]
-                );
+                const q = insertTaskSql(newId, sanitizeTask(t));
+                await qRun(q.sql, q.params);
             }
             res.status(201).json({ id: newId, taskCount: tasks.length });
         } catch (e) { res.status(500).json({ error: e.message }); }

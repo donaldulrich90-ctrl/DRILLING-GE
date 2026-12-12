@@ -1024,9 +1024,14 @@ db.serialize(() => {
             actualHoles INTEGER,
             completionNote TEXT DEFAULT '',
             orderIndex INTEGER DEFAULT 0,
+            taskType TEXT NOT NULL DEFAULT 'drilling',
+            maintenanceType TEXT DEFAULT '',
+            estimatedHours REAL DEFAULT 0,
+            maintenanceScheduleId INTEGER,
             createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
-            FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id)
+            FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id),
+            FOREIGN KEY (maintenanceScheduleId) REFERENCES maintenanceSchedules(id)
         )
     `, (err) => {
         if (err) console.error('Erreur shift_program_tasks:', err);

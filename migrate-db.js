@@ -487,6 +487,14 @@ const migrations = [
         FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
         FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id)
     )` },
+    // Extension du programme de poste : tâches de maintenance en plus du forage.
+    // taskType = 'drilling' (par défaut) ou 'maintenance'.
+    // Pour maintenance : maintenanceType (révision/panne/graissage/...), durée estimée (h),
+    // lien optionnel vers une révision programmée (maintenanceScheduleId).
+    { name: 'shift_program_tasks.taskType', sql: `ALTER TABLE shift_program_tasks ADD COLUMN taskType TEXT NOT NULL DEFAULT 'drilling'` },
+    { name: 'shift_program_tasks.maintenanceType', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceType TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.estimatedHours', sql: `ALTER TABLE shift_program_tasks ADD COLUMN estimatedHours REAL DEFAULT 0` },
+    { name: 'shift_program_tasks.maintenanceScheduleId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceScheduleId INTEGER` },
     { name: 'stock_locations.seedCentral', sql: `
         INSERT INTO stock_locations (enterpriseId, name, kind, siteId, isActive, notes)
         SELECT e.id,
