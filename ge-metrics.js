@@ -72,6 +72,11 @@ function registerMetrics(app) {
             const tasks = programs.length ? await all(
                 `SELECT * FROM shift_program_tasks WHERE programId IN (${programs.map(() => '?').join(',')})`,
                 programs.map((p) => p.id)) : [];
+            const pannes = [];
+            const libelle = (code) => {
+                const c = String(code || '').replace(/-bdn$/i, '').replace(/[-_]+/g, ' ').trim();
+                return c ? c.charAt(0).toUpperCase() + c.slice(1) : 'Panne';
+            };
             const rows = {};
             const row = (id) => rows[id] || (rows[id] = { foreuse: id, operateur: '', objectif_m: 0, realise_m: 0, trous: 0,
                 pannes_h: 0, attentes_h: 0, postes: 0, tache: '', saisie: '' });
@@ -85,11 +90,17 @@ function registerMetrics(app) {
                 for (const st of (Array.isArray(d.stoppages) ? d.stoppages : [])) {
                     const code = String((st && st.reason) || '').toLowerCase();
                     const h = parseFloat(st && st.hours) || 0;
-                    if (code.endsWith('-bdn')) x.pannes_h += h; else x.attentes_h += h;
+                    if (code.endsWith('-bdn')) {
+                        x.pannes_h += h;
+                        pannes.push({ foreuse: String(r.machineId), poste: r.shift || '', motif: libelle(code), heures: Math.round(h * 10) / 10,
+                                      debut: (st && st.timeStart) || '', fin: (st && st.timeEnd) || '', detail: String((st && st.detail) || '').trim() });
+                    } else x.attentes_h += h;
                 }
                 x.postes++;
                 x.saisie = x.saisie && x.saisie !== r.workflowStatus ? 'mixte' : (r.workflowStatus || 'draft');
             }
+            let enMaint = [];
+            try { enMaint = await all(`SELECT id FROM drills WHERE enterpriseId = ? AND UPPER(status) LIKE '%MAINTENANCE%'`, [enterpriseId]); } catch (e) { enMaint = []; }
             const st = { done: 0, in_progress: 0, planned: 0, skipped: 0 };
             for (const t of tasks) {
                 st[t.status] = (st[t.status] || 0) + 1;
@@ -110,12 +121,15 @@ function registerMetrics(app) {
                 totaux: { realise_m: sum('realise_m'), objectif_m: sum('objectif_m'), trous: sum('trous'), pannes_h: sum('pannes_h'),
                           attentes_h: sum('attentes_h'), foreuses_actives: list.filter((x) => x.postes > 0).length, postes_saisis: daily.length },
                 foreuses: list,
+                // Pannes déclarées dans les saisies du poste (motifs « breakdown ») + foreuses en maintenance.
+                pannes: pannes,
+                en_maintenance: enMaint.map((d) => d.id),
                 // Planning de positionnement : où va chaque foreuse, sur quel pattern, avec quelles consignes.
                 positions: tasks.slice().sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0) || a.id - b.id).map((t) => {
                     const prog = programs.find((p) => p.id === t.programId) || {};
                     return {
                         foreuse: String(t.drillId), type: t.taskType === 'maintenance' ? 'maintenance' : 'forage',
-                        operateur: t.operatorName || '', emplacement: t.location || '', pattern: t.patternId || '',
+                        operateur: t.operatorName || '', aide: t.helperName || '', panne: t.issue || '', emplacement: t.location || '', pattern: t.patternId || '',
                         trous_prevus: Number(t.plannedHoles) || 0, metres_prevus: Number(t.plannedMeters) || 0,
                         priorite: Number(t.priority) || 2, statut: t.status, consignes: t.instructions || '',
                         hse: t.hseNotes || '', maintenance: t.maintenanceType || '', heures_estimees: Number(t.estimatedHours) || 0,

@@ -74,14 +74,16 @@ function call(method, url, { role = 'superviseur', eid = 4, body = {} } = {}) {
     assert.strictEqual((await call('POST', '/api/shift-programs', { body: { date: '2026-12-12', shift: 'day', siteId: 9 } })).status, 400, 'site d\'une autre entreprise refusé');
     // Création par le superviseur
     const c = await call('POST', '/api/shift-programs', { body: { date: '2026-12-12', shift: 'day', siteId: 1, tasks: [
-        { drillId: 'W-DR07', operatorEmployeeId: 11, operatorName: 'KABORE', plannedMeters: 300, plannedHoles: 20 },
+        { drillId: 'W-DR07', operatorEmployeeId: 11, operatorName: 'KABORE', helperEmployeeId: 11, helperName: 'ZONGO', plannedMeters: 300, plannedHoles: 20, issue: 'ignoré (forage)' },
         { drillId: 'W-DR10', operatorName: 'OUEDRAOGO', plannedMeters: 250 },
-        { drillId: 'W-DR10', taskType: 'maintenance', maintenanceType: 'graissage', estimatedHours: 2 }
+        { drillId: 'W-DR10', taskType: 'maintenance', maintenanceType: 'graissage', estimatedHours: 2, operatorName: 'ILBOUDO', helperName: 'KIENTEGA, SOME', issue: 'Fuite flexible' }
     ] } });
     assert.strictEqual(c.status, 201); const pid = c.body.id;
     assert.strictEqual((await call('POST', '/api/shift-programs', { body: { date: '2026-12-12', shift: 'day', siteId: 1 } })).status, 409, 'doublon refusé');
     let g = await call('GET', '/api/shift-programs/' + pid);
     const [tDrill, tDrill2, tMaint] = g.body.tasks;
+    assert.strictEqual(tDrill.helperName, 'ZONGO'); assert.strictEqual(tDrill.helperEmployeeId, 11); assert.strictEqual(tDrill.issue, '');
+    assert.strictEqual(tMaint.helperName, 'KIENTEGA, SOME'); assert.strictEqual(tMaint.issue, 'Fuite flexible');
     // Un foreur ne change pas le statut d'un brouillon (non publié)
     assert.strictEqual((await call('PUT', `/api/shift-programs/${pid}/tasks/${tDrill.id}`, { role: 'foreur', body: { status: 'in_progress' } })).status, 409);
     assert.strictEqual((await call('POST', `/api/shift-programs/${pid}/close`)).status, 409, 'clôture d\'un brouillon refusée');

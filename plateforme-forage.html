@@ -9550,6 +9550,8 @@
                 infos = '<div class="text-xs text-slate-400">'
                     + (t.maintenanceType ? '🔧 <strong class="text-blue-300">' + _spEscH(t.maintenanceType) + '</strong> ' : '')
                     + (t.estimatedHours > 0 ? '· ⏱ ' + t.estimatedHours + ' h estimées' : '')
+                    + (t.issue ? '<br>⚠ Panne : <span class="text-red-300">' + _spEscH(t.issue) + '</span>' : '')
+                    + (t.helperName ? '<br>👥 Avec : ' + _spEscH(t.helperName) : '')
                     + '</div>';
             } else {
                 infos = '<div class="text-xs text-slate-400">'
@@ -9557,6 +9559,7 @@
                     + (t.patternId ? '· <span class="text-amber-200">' + _spEscH(t.patternId) + '</span> ' : '')
                     + (t.plannedMeters > 0 ? '· 🎯 ' + t.plannedMeters + ' m planifiés' : '')
                     + (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
+                    + (t.helperName ? '<br>👷 Aide-foreur : ' + _spEscH(t.helperName) : '')
                     + '</div>';
             }
             var realization = '';
@@ -9636,8 +9639,9 @@
                 var isMnt = t.taskType === 'maintenance';
                 var kind = isMnt ? 'MAINT.' : 'FORAGE';
                 var target = isMnt
-                    ? ((t.maintenanceType || '—') + (t.estimatedHours > 0 ? ' · ' + t.estimatedHours + ' h est.' : ''))
+                    ? ((t.maintenanceType || '—') + (t.estimatedHours > 0 ? ' · ' + t.estimatedHours + ' h est.' : '') + (t.issue ? ' · panne : ' + t.issue : ''))
                     : [t.location || '—', t.patternId || '', (t.plannedMeters > 0 ? t.plannedMeters + ' m' : ''), (t.plannedHoles > 0 ? t.plannedHoles + ' tr.' : '')].filter(Boolean).join(' · ');
+                if (t.helperName) target += (isMnt ? ' · avec ' : ' · aide : ') + t.helperName;
                 var instr = (t.instructions || '').trim();
                 var hse = (t.hseNotes || '').trim();
                 var notes = [];
@@ -9874,6 +9878,10 @@
                 var nm = ((e.firstName || '') + ' ' + (e.lastName || '')).trim();
                 return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(t.operatorEmployeeId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
             }).join(''));
+            var helperOpts = '<option value="">— (saisir à la main) —</option>' + ((typeof employees !== 'undefined' ? employees : []).filter(function (e) { return (e.role || '').match(/aide|foreur|operateur|m[ée]cani|technicien|[ée]lectri|soudeur/i); }).map(function (e) {
+                var nm = ((e.firstName || '') + ' ' + (e.lastName || '')).trim();
+                return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(t.helperEmployeeId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
+            }).join(''));
             var isEdit = !!editing;
             var taskType = (t.taskType === 'maintenance') ? 'maintenance' : 'drilling';
             var maintTypes = ['révision périodique', 'panne / dépannage', 'graissage', 'changement de bit', 'changement d\'huile', 'changement de filtre', 'changement de flexibles', 'inspection', 'autre'];
@@ -9899,6 +9907,8 @@
                 +   '</select></label>'
                 +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabelRH">Opérateur / technicien (depuis RH)</span></span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
                 +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabel">Nom de l\'opérateur / technicien</span> *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs" id="spTkHelpLabelRH">Aide-foreur (depuis RH)</span><select id="spTkHelpEmp" onchange="var o=this.options[this.selectedIndex];var n=o.getAttribute(\'data-name\')||\'\';var f=document.getElementById(\'spTkHelpName\');if(n){f.value=(document.getElementById(\'spTkType\').value===\'maintenance\'&&f.value&&f.value.indexOf(n)<0)?f.value+\', \'+n:n;}" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + helperOpts + '</select></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs" id="spTkHelpLabel">Nom de l\'aide-foreur</span><input type="text" id="spTkHelpName" value="' + _spEscH(t.helperName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
                 // Bloc Forage
                 +   '<div id="spTkDrillingBlock" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3" style="' + (taskType === 'drilling' ? '' : 'display:none') + '">'
                 +     '<label class="block"><span class="text-slate-400 text-xs">Fosse / Lieu</span><input type="text" list="fossesDatalist" id="spTkLoc" value="' + _spEscH(t.location || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17"></label>'
@@ -9910,6 +9920,7 @@
                 +   '<div id="spTkMaintBlock" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3" style="' + (taskType === 'maintenance' ? '' : 'display:none') + '">'
                 +     '<label class="block"><span class="text-slate-400 text-xs">Type d\'intervention</span><select id="spTkMtType" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + maintOpts + '</select></label>'
                 +     '<label class="block"><span class="text-slate-400 text-xs">Durée estimée (heures)</span><input type="number" step="0.5" min="0" id="spTkMtHours" value="' + (t.estimatedHours || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: 2"></label>'
+                +     '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Panne à réparer (constat)</span><input type="text" id="spTkIssue" value="' + _spEscH(t.issue || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex : fuite flexible de rotation, compresseur ne monte pas en pression"></label>'
                 +   '</div>'
                 +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Consignes <span id="spTkInstrHint">de travail</span></span><textarea id="spTkInstr" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Que faire, dans quel ordre…">' + _spEscH(t.instructions || '') + '</textarea></label>'
                 +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">🦺 Consignes HSE</span><textarea id="spTkHSE" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Zones à surveiller, EPI particuliers, risques du jour…">' + _spEscH(t.hseNotes || '') + '</textarea></label>'
@@ -9940,6 +9951,10 @@
             if (opLbl) opLbl.textContent = isMnt ? 'Nom du technicien' : 'Nom de l\'opérateur';
             var opLblRH = document.getElementById('spTkOpLabelRH');
             if (opLblRH) opLblRH.textContent = isMnt ? 'Technicien (depuis RH)' : 'Opérateur (depuis RH)';
+            var hLbl = document.getElementById('spTkHelpLabel');
+            if (hLbl) hLbl.textContent = isMnt ? 'Autres mécaniciens / aides (noms, séparés par des virgules)' : 'Nom de l\'aide-foreur';
+            var hLblRH = document.getElementById('spTkHelpLabelRH');
+            if (hLblRH) hLblRH.textContent = isMnt ? 'Ajouter un mécanicien (depuis RH)' : 'Aide-foreur (depuis RH)';
         };
         window._spEditTask = function (taskId) {
             var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
@@ -9961,9 +9976,18 @@
                 operatorRole: taskType === 'maintenance' ? 'technicien' : 'foreur',
                 priority: parseInt((document.getElementById('spTkPrio') || {}).value, 10) || 2,
                 instructions: (document.getElementById('spTkInstr') || {}).value || '',
-                hseNotes: (document.getElementById('spTkHSE') || {}).value || ''
+                hseNotes: (document.getElementById('spTkHSE') || {}).value || '',
+                helperName: ((document.getElementById('spTkHelpName') || {}).value || '').trim(),
+                helperEmployeeId: null
             };
+            // Lien RH de l'aide seulement si le nom saisi est exactement celui choisi dans la liste.
+            var hSel = document.getElementById('spTkHelpEmp');
+            if (hSel && hSel.value) {
+                var hOpt = hSel.options[hSel.selectedIndex];
+                if ((hOpt.getAttribute('data-name') || '') === payload.helperName) payload.helperEmployeeId = parseInt(hSel.value, 10);
+            }
             if (taskType === 'maintenance') {
+                payload.issue = ((document.getElementById('spTkIssue') || {}).value || '').trim();
                 payload.maintenanceType = (document.getElementById('spTkMtType') || {}).value || '';
                 payload.estimatedHours = parseFloat((document.getElementById('spTkMtHours') || {}).value) || 0;
                 payload.plannedMeters = 0;
@@ -33155,8 +33179,9 @@
                 var icon = isMnt ? '🔧' : '📋';
                 var title = isMnt ? 'Maintenance prévue' : 'Programme prévu';
                 var details = isMnt
-                    ? ((t.maintenanceType ? ' · <strong class="text-blue-300">' + esc(t.maintenanceType) + '</strong>' : '') + (t.estimatedHours > 0 ? ' · ⏱ ' + t.estimatedHours + ' h est.' : ''))
+                    ? ((t.maintenanceType ? ' · <strong class="text-blue-300">' + esc(t.maintenanceType) + '</strong>' : '') + (t.estimatedHours > 0 ? ' · ⏱ ' + t.estimatedHours + ' h est.' : '') + (t.issue ? ' · ⚠ ' + esc(t.issue) : ''))
                     : ((t.location ? ' · 📍 ' + esc(t.location) : '') + (t.patternId ? ' · <span class="text-amber-200">' + esc(t.patternId) + '</span>' : '') + (t.plannedMeters > 0 ? ' · 🎯 ' + t.plannedMeters + ' m' : '') + (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : ''));
+                if (t.helperName) details += (isMnt ? ' · 👥 avec ' : ' · 👷 aide : ') + esc(t.helperName);
                 var html = '<div class="flex items-start gap-3">'
                     + '<div class="text-2xl">' + icon + '</div>'
                     + '<div class="flex-1">'

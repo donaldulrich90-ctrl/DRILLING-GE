@@ -27,12 +27,12 @@ raw.exec(`
   CREATE TABLE employees (id INTEGER PRIMARY KEY);
   CREATE TABLE maintenanceSchedules (id INTEGER PRIMARY KEY);
   CREATE TABLE sites (id INTEGER PRIMARY KEY, name TEXT, enterpriseId INTEGER);
-  CREATE TABLE drills (id TEXT PRIMARY KEY, enterpriseId INTEGER);
+  CREATE TABLE drills (id TEXT PRIMARY KEY, enterpriseId INTEGER, status TEXT);
   CREATE TABLE dailyDataRecords (id INTEGER PRIMARY KEY, date TEXT, machineId TEXT, shift TEXT, data TEXT, workflowStatus TEXT);
   INSERT INTO sites VALUES (1, 'Bomboré', 4);
-  INSERT INTO drills VALUES ('W-DR07', 4), ('W-DR10', 4), ('X-01', 5);
+  INSERT INTO drills VALUES ('W-DR07', 4, 'EN FORAGE'), ('W-DR10', 4, 'EN MAINTENANCE'), ('X-01', 5, 'EN MAINTENANCE');
   INSERT INTO dailyDataRecords (date, machineId, shift, data, workflowStatus) VALUES
-   ('2026-12-12','W-DR07','day','{"metersDrilled":312.5,"holesCount":21,"stoppages":[{"reason":"brakes-bdn","hours":2},{"reason":"standby-for-mark-up-stb","hours":1.5}]}','approved'),
+   ('2026-12-12','W-DR07','day','{"metersDrilled":312.5,"holesCount":21,"stoppages":[{"reason":"brakes-bdn","hours":2,"timeStart":"08:00","timeEnd":"10:00","detail":"Plaquettes usées"},{"reason":"standby-for-mark-up-stb","hours":1.5}]}','approved'),
    ('2026-12-12','W-DR07','night','{"metersDrilled":100,"holesCount":5}','draft'),
    ('2026-12-12','W-DR10','day','{"metersDrilled":50,"entryStage":"draft"}','draft'),
    ('2026-12-12','X-01','day','{"metersDrilled":999}','approved');
@@ -46,7 +46,9 @@ raw.exec(`INSERT INTO shift_programs (id, enterpriseId, siteId, date, shift, sta
   INSERT INTO shift_program_tasks (programId, drillId, operatorName, plannedMeters, status, taskType, location, patternId, plannedHoles, instructions, hseNotes, orderIndex) VALUES
    (1, 'W-DR07', 'KABORE', 300, 'done', 'drilling', 'Fosse Nord · gradin 285', 'P17-239-233-306', 25, 'Commencer par la rangée A', 'Bord de gradin balisé', 2),
    (1, 'W-DR10', 'OUEDRAOGO', 250, 'in_progress', 'drilling', 'Fosse Sud · gradin 270', 'P12-201', 20, '', '', 1),
-   (1, 'W-DR10', 'TECH', 0, 'planned', 'maintenance', 'Atelier', '', 0, 'Révision 250 h', '', 3);`);
+   (1, 'W-DR10', 'TECH', 0, 'planned', 'maintenance', 'Atelier', '', 0, 'Révision 250 h', '', 3);
+  UPDATE shift_program_tasks SET helperName = 'ZONGO' WHERE drillId = 'W-DR07';
+  UPDATE shift_program_tasks SET helperName = 'ILBOUDO, KIENTEGA', issue = 'Fuite flexible de rotation' WHERE taskType = 'maintenance';`);
 const routes = {};
 const app = { get: (p, ...h) => { routes['GET ' + p] = h; }, post: (p, ...h) => { routes['POST ' + p] = h; } };
 (function (m) { (typeof m === 'function' ? m : (m.registerMetrics || m.register))(app); })(require('../ge-metrics.js'));
@@ -77,6 +79,10 @@ function call(query, key = 'svc-test') {
     assert.strictEqual(p7.emplacement, 'Fosse Nord · gradin 285'); assert.strictEqual(p7.pattern, 'P17-239-233-306');
     assert.strictEqual(p7.trous_prevus, 25); assert.strictEqual(p7.hse, 'Bord de gradin balisé'); assert.strictEqual(p7.type, 'forage');
     assert.strictEqual(b.positions[2].type, 'maintenance');
+    assert.strictEqual(p7.aide, 'ZONGO');
+    assert.strictEqual(b.positions[2].aide, 'ILBOUDO, KIENTEGA'); assert.strictEqual(b.positions[2].panne, 'Fuite flexible de rotation');
+    assert.deepStrictEqual(b.pannes, [{ foreuse: 'W-DR07', poste: 'day', motif: 'Brakes', heures: 2, debut: '08:00', fin: '10:00', detail: 'Plaquettes usées' }]);
+    assert.deepStrictEqual(b.en_maintenance, ['W-DR10'], 'autre entreprise exclue');
     const j = await call({ enterpriseId: '4', date: '2026-12-12' });
     assert.strictEqual(j.body.totaux.realise_m, 412.5, 'journée = jour + nuit');
     console.log('✅ Service poste (forage) : OK');
