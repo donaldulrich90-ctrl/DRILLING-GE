@@ -43,6 +43,77 @@ function requireServiceKey(req, res, next) {
 }
 
 function registerMetrics(app) {
+    // ---- Avancement d'un poste côté forage (vue de direction du portail) ----
+    // GET /api/service/poste?enterpriseId=..&date=YYYY-MM-DD&shift=day|night|(vide = journée)
+    // Saisies journalières (mètres, trous, pannes/attentes) + programme de poste (objectif, tâches).
+    // Uniquement des données saisies ; les brouillons incomplets sont exclus.
+    app.get('/api/service/poste', requireServiceKey, async (req, res) => {
+        const enterpriseId = parseInt(req.query.enterpriseId, 10);
+        const date = String(req.query.date || '');
+        const sh = ['day', 'night'].includes(String(req.query.shift || '')) ? String(req.query.shift) : '';
+        if (!enterpriseId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'enterpriseId et date (YYYY-MM-DD) requis' });
+        const db = getDb();
+        const all = (sql, p) => new Promise((ok, ko) => db.all(sql, p, (e, r) => (e ? ko(e) : ok(r || []))));
+        try {
+            const daily = await all(
+                `SELECT d.machineId, d.shift, d.data, d.workflowStatus FROM dailyDataRecords d
+                 JOIN drills dr ON dr.id = d.machineId
+                 WHERE dr.enterpriseId = ? AND d.date = ?` + (sh ? ' AND d.shift = ?' : '') + `
+                   AND COALESCE(json_extract(d.data, '$.entryStage'), 'complete') <> 'draft'`,
+                sh ? [enterpriseId, date, sh] : [enterpriseId, date]);
+            let programs = [];
+            try {
+                programs = await all(
+                    `SELECT p.id, p.shift, p.status, p.supervisorName, s.name AS siteName FROM shift_programs p
+                     LEFT JOIN sites s ON s.id = p.siteId AND s.enterpriseId = p.enterpriseId
+                     WHERE p.enterpriseId = ? AND p.date = ?` + (sh ? " AND (p.shift = ? OR p.shift = '')" : ''),
+                    sh ? [enterpriseId, date, sh] : [enterpriseId, date]);
+            } catch (e) { programs = []; }              // table absente (ancienne base)
+            const tasks = programs.length ? await all(
+                `SELECT * FROM shift_program_tasks WHERE programId IN (${programs.map(() => '?').join(',')})`,
+                programs.map((p) => p.id)) : [];
+            const rows = {};
+            const row = (id) => rows[id] || (rows[id] = { foreuse: id, operateur: '', objectif_m: 0, realise_m: 0, trous: 0,
+                pannes_h: 0, attentes_h: 0, postes: 0, tache: '', saisie: '' });
+            for (const r of daily) {
+                let d = r.data; try { d = typeof d === 'string' ? JSON.parse(d) : (d || {}); } catch (e) { d = {}; }
+                const x = row(String(r.machineId));
+                x.realise_m += parseFloat(d.metersDrilled) || 0;
+                const hc = parseFloat(d.holesCount);
+                x.trous += (isFinite(hc) && hc >= 0) ? Math.round(hc)
+                    : (Array.isArray(d.holesWorked) ? d.holesWorked.filter((h) => h && h.holeId != null && String(h.holeId).trim() !== '').length : 0);
+                for (const st of (Array.isArray(d.stoppages) ? d.stoppages : [])) {
+                    const code = String((st && st.reason) || '').toLowerCase();
+                    const h = parseFloat(st && st.hours) || 0;
+                    if (code.endsWith('-bdn')) x.pannes_h += h; else x.attentes_h += h;
+                }
+                x.postes++;
+                x.saisie = x.saisie && x.saisie !== r.workflowStatus ? 'mixte' : (r.workflowStatus || 'draft');
+            }
+            const st = { done: 0, in_progress: 0, planned: 0, skipped: 0 };
+            for (const t of tasks) {
+                st[t.status] = (st[t.status] || 0) + 1;
+                if (t.taskType === 'maintenance') continue;
+                const x = row(String(t.drillId));
+                x.objectif_m += Number(t.plannedMeters) || 0;
+                if (t.operatorName) x.operateur = x.operateur ? x.operateur + ', ' + t.operatorName : t.operatorName;
+                x.tache = t.status;
+            }
+            const list = Object.values(rows).map((x) => Object.assign(x, {
+                realise_m: Math.round(x.realise_m * 10) / 10, pannes_h: Math.round(x.pannes_h * 10) / 10,
+                attentes_h: Math.round(x.attentes_h * 10) / 10 })).sort((a, b) => b.realise_m - a.realise_m || a.foreuse.localeCompare(b.foreuse));
+            const sum = (k) => Math.round(list.reduce((s, x) => s + (Number(x[k]) || 0), 0) * 10) / 10;
+            res.json({
+                module: 'forage', date, shift: sh || 'journée',
+                programmes: programs.map((p) => ({ id: p.id, shift: p.shift || 'journée', statut: p.status, site: p.siteName || '', superviseur: p.supervisorName || '' })),
+                taches: { total: tasks.length, terminees: st.done || 0, en_cours: st.in_progress || 0, a_faire: st.planned || 0, sautees: st.skipped || 0 },
+                totaux: { realise_m: sum('realise_m'), objectif_m: sum('objectif_m'), trous: sum('trous'), pannes_h: sum('pannes_h'),
+                          attentes_h: sum('attentes_h'), foreuses_actives: list.filter((x) => x.postes > 0).length, postes_saisis: daily.length },
+                foreuses: list
+            });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
     // ---- Plan de planification + réel par date (pour le suivi consolidé portail) ----
     app.get('/api/service/plan', requireServiceKey, (req, res) => {
         const enterpriseId = parseInt(req.query.enterpriseId, 10);
