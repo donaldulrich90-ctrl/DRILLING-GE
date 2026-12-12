@@ -9512,10 +9512,13 @@
         function _spRenderSummary(s) {
             if (!s) return '';
             var barColor = s.completionPct >= 80 ? '#10b981' : s.completionPct >= 40 ? '#f59e0b' : '#64748b';
-            return '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">'
+            var drl = s.drilling || { total: 0, done: 0 };
+            var maint = s.maintenance || { total: 0, done: 0, estimatedHours: 0 };
+            return '<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-3">'
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold text-white">' + (s.done || 0) + '/' + (s.total || 0) + '</div><div class="text-xs text-slate-400">Terminées</div></div>'
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold text-amber-400">' + (s.inProgress || 0) + '</div><div class="text-xs text-slate-400">En cours</div></div>'
-                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-white">' + Math.round(s.actualMeters || 0) + ' / ' + Math.round(s.plannedMeters || 0) + ' m</div><div class="text-xs text-slate-400">Métrage</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-amber-200">⛏ ' + drl.done + '/' + drl.total + '</div><div class="text-xs text-slate-400">Forage · ' + Math.round(s.actualMeters || 0) + '/' + Math.round(s.plannedMeters || 0) + ' m</div></div>'
+                + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-xl font-bold text-blue-300">🔧 ' + maint.done + '/' + maint.total + '</div><div class="text-xs text-slate-400">Maintenance · ' + Math.round(maint.estimatedHours || 0) + ' h</div></div>'
                 + '<div class="bg-slate-900/60 rounded p-2 text-center"><div class="text-2xl font-bold" style="color:' + barColor + '">' + (s.completionPct || 0) + '%</div><div class="text-xs text-slate-400">Avancement</div></div>'
                 + '</div>';
         }
@@ -9526,23 +9529,46 @@
             var canSkip = t.status !== 'done' && t.status !== 'skipped';
             var p = _spState.current;
             var canEdit = p && p.status !== 'closed';
-            return '<div class="border border-slate-700 rounded-lg p-3 bg-slate-800/40">'
+            var isMaint = t.taskType === 'maintenance';
+            var kindBadge = isMaint
+                ? '<span style="padding:2px 8px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;font-size:10px">🔧 MAINTENANCE</span>'
+                : '<span style="padding:2px 8px;border-radius:999px;background:#d97706;color:#fff;font-weight:700;font-size:10px">⛏ FORAGE</span>';
+            var borderColor = isMaint ? 'border-blue-600/40' : 'border-slate-700';
+            var bgColor = isMaint ? 'bg-blue-900/10' : 'bg-slate-800/40';
+            // Zone d'infos : différents champs entre forage et maintenance
+            var infos = '';
+            if (isMaint) {
+                infos = '<div class="text-xs text-slate-400">'
+                    + (t.maintenanceType ? '🔧 <strong class="text-blue-300">' + _spEscH(t.maintenanceType) + '</strong> ' : '')
+                    + (t.estimatedHours > 0 ? '· ⏱ ' + t.estimatedHours + ' h estimées' : '')
+                    + '</div>';
+            } else {
+                infos = '<div class="text-xs text-slate-400">'
+                    + (t.location ? '📍 ' + _spEscH(t.location) + ' ' : '')
+                    + (t.patternId ? '· <span class="text-amber-200">' + _spEscH(t.patternId) + '</span> ' : '')
+                    + (t.plannedMeters > 0 ? '· 🎯 ' + t.plannedMeters + ' m planifiés' : '')
+                    + (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
+                    + '</div>';
+            }
+            var realization = '';
+            if (t.actualMeters != null || t.actualHoles != null) {
+                realization = '<p class="text-xs text-emerald-300 mt-1">✅ Réalisé : ' + (t.actualMeters != null ? t.actualMeters + ' m' : '') + (t.actualHoles != null ? ' / ' + t.actualHoles + ' trous' : '') + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>';
+            } else if (t.status === 'done' && t.completionNote) {
+                realization = '<p class="text-xs text-emerald-300 mt-1">✅ ' + _spEscH(t.completionNote) + '</p>';
+            }
+            return '<div class="border ' + borderColor + ' rounded-lg p-3 ' + bgColor + '">'
                 + '<div class="flex flex-wrap justify-between items-start gap-2 mb-2">'
                 +   '<div class="flex-1 min-w-[200px]"><div class="flex flex-wrap items-center gap-2 mb-1">'
+                +     kindBadge
                 +     '<span class="font-mono text-amber-300">' + _spEscH(t.drillId) + '</span>'
                 +     '<span class="text-white font-semibold">' + _spEscH(t.operatorName || '—') + '</span>'
                 +     _spPriorityBadge(t.priority)
                 +     _spTaskStatusBadge(t.status)
                 +   '</div>'
-                +   '<div class="text-xs text-slate-400">'
-                +     (t.location ? '📍 ' + _spEscH(t.location) + ' ' : '')
-                +     (t.patternId ? '· <span class="text-amber-200">' + _spEscH(t.patternId) + '</span> ' : '')
-                +     (t.plannedMeters > 0 ? '· 🎯 ' + t.plannedMeters + ' m planifiés' : '')
-                +     (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
-                +   '</div>'
+                +   infos
                 +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + _spEscH(t.instructions) + '</p>' : '')
                 +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + _spEscH(t.hseNotes) + '</p>' : '')
-                +   (t.actualMeters != null ? '<p class="text-xs text-emerald-300 mt-1">✅ Réalisé : ' + t.actualMeters + ' m' + (t.actualHoles != null ? ' / ' + t.actualHoles + ' trous' : '') + (t.completionNote ? ' — ' + _spEscH(t.completionNote) : '') + '</p>' : '')
+                +   realization
                 +   '</div>'
                 +   '<div class="flex gap-1 flex-wrap">'
                 +     (canStart && canEdit ? '<button type="button" onclick="_spTaskStatus(' + t.id + ', \'in_progress\')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs px-2 py-1 rounded">⏱ Démarrer</button>' : '')
@@ -9577,12 +9603,22 @@
         window._spTaskDone = async function (taskId) {
             if (!_spState.current) return;
             var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
-            var m = prompt('Mètres réalisés ?', t && t.plannedMeters ? String(t.plannedMeters) : '');
-            if (m === null) return;
-            var h = prompt('Trous réalisés ?', t && t.plannedHoles ? String(t.plannedHoles) : '');
-            if (h === null) return;
-            var note = prompt('Note de fin (optionnelle) ?', '');
-            try { await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, { status: 'done', actualMeters: parseFloat(m) || 0, actualHoles: parseInt(h, 10) || 0, completionNote: note || '' }); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
+            var payload = { status: 'done' };
+            if (t && t.taskType === 'maintenance') {
+                var note = prompt('Compte-rendu d\'intervention (ce qui a été fait, pièces changées, observations) ?', '');
+                if (note === null) return;
+                payload.completionNote = note || '';
+            } else {
+                var m = prompt('Mètres réalisés ?', t && t.plannedMeters ? String(t.plannedMeters) : '');
+                if (m === null) return;
+                var h = prompt('Trous réalisés ?', t && t.plannedHoles ? String(t.plannedHoles) : '');
+                if (h === null) return;
+                var dnote = prompt('Note de fin (optionnelle) ?', '');
+                payload.actualMeters = parseFloat(m) || 0;
+                payload.actualHoles = parseInt(h, 10) || 0;
+                payload.completionNote = dnote || '';
+            }
+            try { await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, payload); await _spLoadProgram(_spState.current.id); renderShiftProgram(); }
             catch (e) { alert(e.message); }
         };
         window._spRemoveTask = async function (taskId) {
@@ -9663,24 +9699,43 @@
                 return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(t.operatorEmployeeId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
             }).join(''));
             var isEdit = !!editing;
+            var taskType = (t.taskType === 'maintenance') ? 'maintenance' : 'drilling';
+            var maintTypes = ['révision périodique', 'panne / dépannage', 'graissage', 'changement de bit', 'changement d\'huile', 'changement de filtre', 'changement de flexibles', 'inspection', 'autre'];
+            var maintOpts = maintTypes.map(function (v) { return '<option value="' + v + '"' + (v === (t.maintenanceType || '') ? ' selected' : '') + '>' + v + '</option>'; }).join('');
             var m = document.createElement('div');
             m.id = 'spTaskModal';
             m.className = 'fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[130] p-4';
             m.innerHTML = '<div class="ged-modal-panel p-6 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">'
                 + '<div class="flex justify-between items-center mb-3"><h3 class="text-lg font-bold">' + (isEdit ? 'Modifier' : 'Ajouter') + ' une tâche</h3>'
                 +   '<button type="button" onclick="document.getElementById(\'spTaskModal\').remove()" class="text-slate-400 hover:text-white text-2xl">&times;</button></div>'
+                // Type de tâche
+                + '<div class="mb-4"><span class="text-slate-400 text-xs block mb-1">Type de tâche</span>'
+                +   '<div class="flex gap-2">'
+                +     '<button type="button" id="spTkTypeDrilling" onclick="_spToggleTaskType(\'drilling\')" class="flex-1 px-3 py-2 rounded-lg text-sm font-semibold transition-all ' + (taskType === 'drilling' ? 'bg-amber-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600') + '">⛏ Forage</button>'
+                +     '<button type="button" id="spTkTypeMaint" onclick="_spToggleTaskType(\'maintenance\')" class="flex-1 px-3 py-2 rounded-lg text-sm font-semibold transition-all ' + (taskType === 'maintenance' ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600') + '">🔧 Maintenance</button>'
+                +   '</div>'
+                + '</div>'
+                + '<input type="hidden" id="spTkType" value="' + taskType + '">'
                 + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">'
                 +   '<label class="block"><span class="text-slate-400 text-xs">Foreuse *</span><select id="spTkDrill" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + drillOpts + '</select></label>'
                 +   '<label class="block"><span class="text-slate-400 text-xs">Priorité</span><select id="spTkPrio" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">'
                 +     [[1,'🔴 Haute'],[2,'Normale'],[3,'Basse']].map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === t.priority ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
                 +   '</select></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Opérateur (depuis RH)</span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Nom de l\'opérateur *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Fosse / Lieu</span><input type="text" list="fossesDatalist" id="spTkLoc" value="' + _spEscH(t.location || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17"></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Pattern</span><input type="text" id="spTkPat" value="' + _spEscH(t.patternId || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17-239-233-306"></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Objectif mètres</span><input type="number" step="0.1" min="0" id="spTkM" value="' + (t.plannedMeters || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs">Objectif trous</span><input type="number" step="1" min="0" id="spTkH" value="' + (t.plannedHoles || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
-                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Consignes de travail</span><textarea id="spTkInstr" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Que faire, dans quel ordre, calibre, méthode…">' + _spEscH(t.instructions || '') + '</textarea></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabelRH">Opérateur / technicien (depuis RH)</span></span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
+                +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabel">Nom de l\'opérateur / technicien</span> *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                // Bloc Forage
+                +   '<div id="spTkDrillingBlock" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3" style="' + (taskType === 'drilling' ? '' : 'display:none') + '">'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Fosse / Lieu</span><input type="text" list="fossesDatalist" id="spTkLoc" value="' + _spEscH(t.location || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17"></label>'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Pattern</span><input type="text" id="spTkPat" value="' + _spEscH(t.patternId || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17-239-233-306"></label>'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Objectif mètres</span><input type="number" step="0.1" min="0" id="spTkM" value="' + (t.plannedMeters || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Objectif trous</span><input type="number" step="1" min="0" id="spTkH" value="' + (t.plannedHoles || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white"></label>'
+                +   '</div>'
+                // Bloc Maintenance
+                +   '<div id="spTkMaintBlock" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3" style="' + (taskType === 'maintenance' ? '' : 'display:none') + '">'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Type d\'intervention</span><select id="spTkMtType" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + maintOpts + '</select></label>'
+                +     '<label class="block"><span class="text-slate-400 text-xs">Durée estimée (heures)</span><input type="number" step="0.5" min="0" id="spTkMtHours" value="' + (t.estimatedHours || 0) + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: 2"></label>'
+                +   '</div>'
+                +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Consignes <span id="spTkInstrHint">de travail</span></span><textarea id="spTkInstr" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Que faire, dans quel ordre…">' + _spEscH(t.instructions || '') + '</textarea></label>'
                 +   '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">🦺 Consignes HSE</span><textarea id="spTkHSE" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Zones à surveiller, EPI particuliers, risques du jour…">' + _spEscH(t.hseNotes || '') + '</textarea></label>'
                 + '</div>'
                 + '<div class="flex gap-2 justify-end mt-4">'
@@ -9688,6 +9743,27 @@
                 +   '<button type="button" onclick="_spSubmitTask(' + (isEdit ? editing.id : 'null') + ')" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg text-sm font-semibold">Enregistrer</button>'
                 + '</div></div>';
             document.body.appendChild(m);
+            _spToggleTaskType(taskType);
+        };
+        // Bascule entre Forage et Maintenance dans le formulaire
+        window._spToggleTaskType = function (type) {
+            var hidden = document.getElementById('spTkType');
+            if (hidden) hidden.value = type;
+            var bDrl = document.getElementById('spTkDrillingBlock');
+            var bMnt = document.getElementById('spTkMaintBlock');
+            var btnDrl = document.getElementById('spTkTypeDrilling');
+            var btnMnt = document.getElementById('spTkTypeMaint');
+            var isMnt = type === 'maintenance';
+            if (bDrl) bDrl.style.display = isMnt ? 'none' : '';
+            if (bMnt) bMnt.style.display = isMnt ? '' : 'none';
+            if (btnDrl) { btnDrl.className = 'flex-1 px-3 py-2 rounded-lg text-sm font-semibold transition-all ' + (isMnt ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' : 'bg-amber-600 text-white'); }
+            if (btnMnt) { btnMnt.className = 'flex-1 px-3 py-2 rounded-lg text-sm font-semibold transition-all ' + (isMnt ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'); }
+            var hint = document.getElementById('spTkInstrHint');
+            if (hint) hint.textContent = isMnt ? 'd\'intervention' : 'de travail';
+            var opLbl = document.getElementById('spTkOpLabel');
+            if (opLbl) opLbl.textContent = isMnt ? 'Nom du technicien' : 'Nom de l\'opérateur';
+            var opLblRH = document.getElementById('spTkOpLabelRH');
+            if (opLblRH) opLblRH.textContent = isMnt ? 'Technicien (depuis RH)' : 'Opérateur (depuis RH)';
         };
         window._spEditTask = function (taskId) {
             var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
@@ -9698,20 +9774,30 @@
             var drillId = (document.getElementById('spTkDrill') || {}).value;
             var operatorName = (document.getElementById('spTkOpName') || {}).value;
             if (!drillId) { alert('Foreuse requise'); return; }
-            if (!operatorName.trim()) { alert('Nom de l\'opérateur requis'); return; }
+            if (!operatorName.trim()) { alert('Nom de l\'opérateur / technicien requis'); return; }
             var emp = (document.getElementById('spTkEmp') || {}).value;
+            var taskType = (document.getElementById('spTkType') || {}).value || 'drilling';
             var payload = {
+                taskType: taskType,
                 drillId: drillId,
                 operatorEmployeeId: emp ? parseInt(emp, 10) : null,
                 operatorName: operatorName,
-                location: (document.getElementById('spTkLoc') || {}).value || '',
-                patternId: (document.getElementById('spTkPat') || {}).value || '',
-                plannedMeters: parseFloat((document.getElementById('spTkM') || {}).value) || 0,
-                plannedHoles: parseInt((document.getElementById('spTkH') || {}).value, 10) || 0,
+                operatorRole: taskType === 'maintenance' ? 'technicien' : 'foreur',
                 priority: parseInt((document.getElementById('spTkPrio') || {}).value, 10) || 2,
                 instructions: (document.getElementById('spTkInstr') || {}).value || '',
                 hseNotes: (document.getElementById('spTkHSE') || {}).value || ''
             };
+            if (taskType === 'maintenance') {
+                payload.maintenanceType = (document.getElementById('spTkMtType') || {}).value || '';
+                payload.estimatedHours = parseFloat((document.getElementById('spTkMtHours') || {}).value) || 0;
+                payload.plannedMeters = 0;
+                payload.plannedHoles = 0;
+            } else {
+                payload.location = (document.getElementById('spTkLoc') || {}).value || '';
+                payload.patternId = (document.getElementById('spTkPat') || {}).value || '';
+                payload.plannedMeters = parseFloat((document.getElementById('spTkM') || {}).value) || 0;
+                payload.plannedHoles = parseInt((document.getElementById('spTkH') || {}).value, 10) || 0;
+            }
             try {
                 if (taskId && taskId !== 'null') await window.API.ShiftPrograms.updateTask(_spState.current.id, taskId, payload);
                 else await window.API.ShiftPrograms.addTask(_spState.current.id, payload);
@@ -32889,20 +32975,21 @@
                 if (!found) { banner.classList.add('hidden'); banner.innerHTML = ''; return; }
                 var t = found.task, p = found.program;
                 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+                var isMnt = t.taskType === 'maintenance';
+                var icon = isMnt ? '🔧' : '📋';
+                var title = isMnt ? 'Maintenance prévue' : 'Programme prévu';
+                var details = isMnt
+                    ? ((t.maintenanceType ? ' · <strong class="text-blue-300">' + esc(t.maintenanceType) + '</strong>' : '') + (t.estimatedHours > 0 ? ' · ⏱ ' + t.estimatedHours + ' h est.' : ''))
+                    : ((t.location ? ' · 📍 ' + esc(t.location) : '') + (t.patternId ? ' · <span class="text-amber-200">' + esc(t.patternId) + '</span>' : '') + (t.plannedMeters > 0 ? ' · 🎯 ' + t.plannedMeters + ' m' : '') + (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : ''));
                 var html = '<div class="flex items-start gap-3">'
-                    + '<div class="text-2xl">📋</div>'
+                    + '<div class="text-2xl">' + icon + '</div>'
                     + '<div class="flex-1">'
                     +   '<div class="flex flex-wrap items-center gap-2 mb-1">'
-                    +     '<strong class="text-amber-300">Programme prévu</strong>'
+                    +     '<strong class="text-amber-300">' + title + '</strong>'
                     +     '<span class="text-xs text-slate-400">' + esc(_spShiftLabel(p.shift)) + '</span>'
                     +     (p.supervisorName ? '<span class="text-xs text-slate-400">· Sup. ' + esc(p.supervisorName) + '</span>' : '')
                     +   '</div>'
-                    +   '<div class="text-sm text-white"><strong>' + esc(t.operatorName || '—') + '</strong>'
-                    +     (t.location ? ' · 📍 ' + esc(t.location) : '')
-                    +     (t.patternId ? ' · <span class="text-amber-200">' + esc(t.patternId) + '</span>' : '')
-                    +     (t.plannedMeters > 0 ? ' · 🎯 ' + t.plannedMeters + ' m' : '')
-                    +     (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : '')
-                    +   '</div>'
+                    +   '<div class="text-sm text-white"><strong>' + esc(t.operatorName || '—') + '</strong>' + details + '</div>'
                     +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + esc(t.instructions) + '</p>' : '')
                     +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + esc(t.hseNotes) + '</p>' : '')
                     + '</div></div>';
