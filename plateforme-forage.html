@@ -2020,7 +2020,7 @@
         <div id="mainView-hse" class="main-view hidden">
             <div class="mb-6 pb-4 border-b border-slate-700">
                 <h2 class="text-2xl font-extrabold tracking-tight" style="color:var(--ged-yellow)">🦺 Santé &amp; Sécurité au Travail</h2>
-                <p class="text-slate-400 text-sm mt-1">Incidents · EPI · Formations HSE · Permis de travail</p>
+                <p class="text-slate-400 text-sm mt-1">Incidents · EPI · Formations HSE · Permis de travail · Prestart (pré-démarrage des engins)</p>
             </div>
             <div id="hseContent"></div>
         </div>
@@ -10638,7 +10638,8 @@
                 {id:'permis',        icon:'📋', label:'Permis de Travail'},
                 {id:'ptos',          icon:'📝', label:'Rapport Journalier (PTO)'},
                 {id:'take5',         icon:'✋', label:'Take 5'},
-                {id:'permis_minier', icon:'⛏️', label:'Permis Minier'}
+                {id:'permis_minier', icon:'⛏️', label:'Permis Minier'},
+                {id:'prestart',      icon:'🚜', label:'Prestart (pré-démarrage)'}
             ];
             var tabBar = '<div class="flex flex-wrap gap-2 mb-6">' +
                 tabs.map(function(t) {
@@ -11007,8 +11008,102 @@
                           '</tbody></table></div>');
             }
 
+            if (activeTab === 'prestart') {
+                content = '<div id="hsePrestartZone"><p class="text-slate-500 text-sm">Chargement des fiches Prestart…</p></div>';
+            }
+
             el.innerHTML = tabBar + content;
+            if (activeTab === 'prestart') hseChargerPrestart();
         }
+
+        // ── Prestart : fiches pré-démarrage des engins (LV, engins lourds, foreuses), application GOOD ENGINEERS
+        //    sur abonnement. Le serveur lit le résumé dans le Prestart ; chaque fiche s'imprime au format papier.
+        //    Le mode manuel reste : fiches papier vierges à imprimer, avec ou sans abonnement.
+        var HSE_PRESTART_TYPES = { lv: 'Véhicule léger (LV)', engin: 'Engin lourd', foreuse: 'Foreuse' };
+        var HSE_PRESTART_STATUTS = { APTE: ['Apte', '#DCFCE7', '#166534'], RESERVE: ['Sous réserve', '#FEF3C7', '#92400E'], INAPTE: ['Inapte', '#FEE2E2', '#991B1B'] };
+        function _hsePrestartJour(iso) { return /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : (iso || ''); }
+        function _hsePrestartLien(url) { return /^https?:\/\//.test(url || '') ? escapeHtmlForAttr(url) : '#'; }
+        function _hsePrestartTable(lignes, vide) {
+            if (!lignes || !lignes.length) return '<p class="text-slate-500 text-sm italic">' + vide + '</p>';
+            return '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="border-b border-slate-200">' +
+                ['Date', 'Poste', 'Fiche', 'Engin', 'Opérateur', 'Site', 'Résultat', 'Défauts', ''].map(function (t) {
+                    return '<th class="text-left py-2 pr-3 text-slate-500 font-semibold text-xs uppercase">' + t + '</th>';
+                }).join('') + '</tr></thead><tbody>' +
+                lignes.map(function (f) {
+                    var st = HSE_PRESTART_STATUTS[f.statut] || [f.statut, '#E5E7EB', '#374151'];
+                    var defauts = (f.points_nc || []).map(function (x) {
+                        return (x.critique ? '★ ' : '') + escapeHtml(x.titre) + (x.defaut ? ' : ' + escapeHtml(x.defaut) : '');
+                    }).join('<br>') || '—';
+                    return '<tr class="border-b border-slate-100 align-top">' +
+                        '<td class="py-2 pr-3 whitespace-nowrap">' + escapeHtml(_hsePrestartJour(f.date)) + '</td>' +
+                        '<td class="py-2 pr-3">' + escapeHtml(f.shift || '') + '</td>' +
+                        '<td class="py-2 pr-3">' + escapeHtml(HSE_PRESTART_TYPES[f.type] || f.type) + '</td>' +
+                        '<td class="py-2 pr-3 font-semibold">' + escapeHtml(f.equipement) + '</td>' +
+                        '<td class="py-2 pr-3">' + escapeHtml(f.operateur) + '</td>' +
+                        '<td class="py-2 pr-3">' + escapeHtml(f.site_nom || '') + '</td>' +
+                        '<td class="py-2 pr-3"><span style="background:' + st[1] + ';color:' + st[2] + ';padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap">' + escapeHtml(st[0]) + '</span>' +
+                            (f.traite_le ? '<div class="text-xs text-slate-500 mt-1">Traité par ' + escapeHtml(f.traite_par || '') + '</div>' : '') + '</td>' +
+                        '<td class="py-2 pr-3 text-xs">' + defauts + '</td>' +
+                        '<td class="py-2"><a href="' + _hsePrestartLien(f.impression) + '" target="_blank" rel="noopener" class="ged-btn-secondary text-xs px-3 py-1.5 rounded-lg whitespace-nowrap">🖨 Imprimer</a></td>' +
+                    '</tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        function hseChargerPrestart() {
+            var zone = document.getElementById('hsePrestartZone');
+            if (!zone) return;
+            if (!(window.API && window.API.HSEPrestart)) {
+                zone.innerHTML = '<p class="text-slate-500 text-sm">Le Prestart demande la connexion au serveur.</p>';
+                return;
+            }
+            window.API.HSEPrestart.get().then(function (d) { _hseAfficherPrestart(zone, d || {}); })
+                .catch(function (e) { _hseAfficherPrestart(zone, (e && e.details && e.details.vierges) ? e.details : { error: (e && e.message) || 'Prestart injoignable' }); });
+        }
+        function _hseAfficherPrestart(zone, d) {
+            if (!document.body.contains(zone)) return;
+            var vierges = d.vierges || {};
+            var papier = '<div class="ged-content-panel p-5 rounded-xl mb-6">' +
+                '<h3 class="font-bold text-lg mb-1">Fiches papier (mode manuel)</h3>' +
+                '<p class="text-sm text-slate-500 mb-3">Sans téléphone, sans réseau ou en secours : imprimez les fiches vierges et faites-les remplir avant le démarrage.</p>' +
+                (vierges.lv ? '<div class="flex flex-wrap gap-2">' + ['lv', 'engin', 'foreuse'].map(function (t) {
+                    return '<a href="' + _hsePrestartLien(vierges[t]) + '" target="_blank" rel="noopener" class="ged-btn-secondary text-sm px-3 py-1.5 rounded-lg">🖨 Fiche ' + HSE_PRESTART_TYPES[t] + '</a>';
+                }).join('') + '</div>' : '<p class="text-sm text-slate-500">Fiches indisponibles sans connexion.</p>') + '</div>';
+            if (!d.active) {
+                zone.innerHTML = '<div class="ged-content-panel p-5 rounded-xl mb-6">' +
+                    '<h3 class="font-bold text-lg mb-1">Prestart numérique</h3>' +
+                    '<p class="text-sm text-slate-600">' + (d.error
+                        ? 'Le Prestart ne répond pas pour le moment (' + escapeHtml(d.error) + '). Réessayez plus tard.'
+                        : 'Non activé pour votre entreprise. Avec le Prestart, les opérateurs remplissent la fiche sur leur téléphone, même sans réseau ; le résultat (apte, sous réserve, inapte) et les défauts arrivent ici, et chaque fiche s’imprime au format papier. Pour l’activer, contactez GOOD ENGINEERS.') +
+                    '</p></div>' + papier;
+                return;
+            }
+            var c = d.compte || {};
+            var ab = d.abonnement || {};
+            var alerte = ab.etat === 'grace'
+                ? '<div style="background:#FFFBEB;border:1px solid #F5B800;color:#92400E" class="rounded-xl p-4 mb-4 text-sm font-semibold">Abonnement Prestart terminé : encore ' + escapeHtml(ab.jours_restants) + ' jour(s) d’utilisation. Contactez GOOD ENGINEERS pour le renouveler.</div>'
+                : ab.etat === 'bloque'
+                    ? '<div style="background:#FEF2F2;border:1px solid #DC3545;color:#991B1B" class="rounded-xl p-4 mb-4 text-sm font-semibold">Abonnement Prestart suspendu : les opérateurs reprennent les fiches papier. Les fiches déjà reçues restent consultables.</div>'
+                    : '';
+            var carte = function (lib, n, coul) {
+                return '<div class="ged-stat-card p-5 rounded-xl text-center" style="border-left:4px solid ' + coul + '">' +
+                    '<p class="text-xs uppercase tracking-wider text-slate-500 mb-1">' + lib + '</p>' +
+                    '<p class="text-4xl font-black" style="color:' + coul + '">' + escapeHtml(n || 0) + '</p></div>';
+            };
+            zone.innerHTML = alerte +
+                '<div class="flex flex-wrap justify-between items-center gap-3 mb-4">' +
+                    '<p class="text-sm text-slate-500">Fiches du ' + escapeHtml(_hsePrestartJour(d.jour)) + ', remplies sur les téléphones des opérateurs.</p>' +
+                    (d.portail ? '<a href="' + _hsePrestartLien(d.portail) + '" target="_blank" rel="noopener" class="ged-btn-primary text-sm px-4 py-2 rounded-lg">Ouvrir le Prestart (espace chef)</a>' : '') +
+                '</div>' +
+                '<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">' +
+                    carte('Fiches du jour', d.total, '#2563EB') + carte('Aptes', c.APTE, '#16A34A') +
+                    carte('Sous réserve', c.RESERVE, '#D97706') + carte('Inaptes (engin arrêté)', c.INAPTE, '#DC3545') +
+                '</div>' +
+                '<div class="ged-content-panel p-5 rounded-xl mb-6"><h3 class="font-bold text-lg mb-3">Défauts à traiter</h3>' +
+                    _hsePrestartTable(d.ouverts, 'Aucun défaut en attente.') + '</div>' +
+                '<div class="ged-content-panel p-5 rounded-xl mb-6"><h3 class="font-bold text-lg mb-3">Fiches des 7 derniers jours</h3>' +
+                    _hsePrestartTable(d.recentes, 'Aucune fiche sur la période.') + '</div>' +
+                papier;
+        }
+        window.hseChargerPrestart = hseChargerPrestart;
 
         function deleteHSEItem(collection, id) {
             if (!confirm('Supprimer cet élément ?')) return;

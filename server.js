@@ -1438,6 +1438,7 @@ require('./routes/planification')(app, { db, getEnterpriseId });
 require('./routes/besoins')(app, { db, getEnterpriseId });
 require('./routes/soustraitants')(app, { db, getEnterpriseId });
 require('./routes/attendance')(app, { db, getEnterpriseId });
+require('./routes/prestart')(app, { getEnterpriseId });
 
 // ============================================
 // ROUTES API - MACHINES (DRILLS)

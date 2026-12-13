@@ -869,6 +869,11 @@ async function saveAllData(data) {
 // ============================================
 // API ALERTES
 // ============================================
+// Prestart (fiches pré-démarrage) — volet Santé & sécurité : résumé lu par le serveur.
+const HSEPrestartAPI = {
+    get: (jours) => apiRequest('/hse/prestart' + (jours ? '?jours=' + encodeURIComponent(jours) : ''), 'GET')
+};
+
 const AlertsAPI = {
     async getAll() {
         const base = getApiBaseUrl();
@@ -1033,6 +1038,7 @@ if (typeof window !== 'undefined') {
         CompanyInfo: CompanyInfoAPI,
         ReportDist: ReportDistAPI,
         Alerts: AlertsAPI,
+        HSEPrestart: HSEPrestartAPI,
         WeeklyReport: WeeklyReportAPI,
         Analytics: AnalyticsAPI,
         StockLocations: StockLocationsAPI,
