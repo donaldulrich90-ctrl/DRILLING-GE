@@ -11042,7 +11042,8 @@
                         '<td class="py-2 pr-3">' + escapeHtml(f.operateur) + '</td>' +
                         '<td class="py-2 pr-3">' + escapeHtml(f.site_nom || '') + '</td>' +
                         '<td class="py-2 pr-3"><span style="background:' + st[1] + ';color:' + st[2] + ';padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap">' + escapeHtml(st[0]) + '</span>' +
-                            (f.traite_le ? '<div class="text-xs text-slate-500 mt-1">Traité par ' + escapeHtml(f.traite_par || '') + '</div>' : '') + '</td>' +
+                            (f.traite_le ? '<div class="text-xs text-slate-500 mt-1">Traité par ' + escapeHtml(f.traite_par || '') + '</div>'
+                                : f.pec_le ? '<div class="text-xs mt-1" style="color:#2563EB">Pris en charge par la maintenance (' + escapeHtml(f.pec_par || '') + ')</div>' : '') + '</td>' +
                         '<td class="py-2 pr-3 text-xs">' + defauts + '</td>' +
                         '<td class="py-2"><a href="' + _hsePrestartLien(f.impression) + '" target="_blank" rel="noopener" class="ged-btn-secondary text-xs px-3 py-1.5 rounded-lg whitespace-nowrap">🖨 Imprimer</a></td>' +
                     '</tr>';
@@ -30060,7 +30061,8 @@
             var html = '<div class="mb-5 flex justify-between items-center">' +
                 '<h3 class="font-bold" style="font-size:1.2rem;">Planification de Maintenance</h3>' +
                 '<button onclick="showAddMaintenanceModal()" class="ged-btn-primary px-4 py-2 rounded-lg text-sm font-bold">+ Nouvelle planification</button>' +
-                '</div>';
+                '</div>' +
+                '<div id="gedMaintPrestart"></div>';
 
             html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">';
             html += _gedMaintKpi('&#x26A0;', 'EN RETARD', overdue, '#DC3545');
@@ -30178,16 +30180,18 @@
                         '<span class="bg-slate-600 px-2 py-1 rounded text-xs">' + typeLabels[schedule.type] + '</span>' +
                         (schedule.status === 'overdue' ? '<span class="bg-red-600 px-2 py-1 rounded text-xs">EN RETARD</span>' : '') +
                         '</div>' +
-                        '<p class="font-semibold text-lg">' + schedule.description + '</p>' +
+                        '<p class="font-semibold text-lg">' + escapeHtml(schedule.description) + '</p>' +
                         '<p class="text-sm text-slate-400 mt-1">Prochaine maintenance: ' + dateDisplay + 
                         (daysUntil !== null ? (daysUntil < 0 ? ' <span class="text-red-400">(' + Math.abs(daysUntil) + ' jours de retard)</span>' : 
                          daysUntil === 0 ? ' <span class="text-orange-400">(Aujourd\'hui)</span>' :
                          ' <span class="text-green-400">(Dans ' + daysUntil + ' jours)</span>') : '') + '</p>' +
-                        '<p class="text-xs text-slate-500 mt-1">Intervalle: Tous les ' + schedule.intervalValue + ' ' + 
-                        (schedule.intervalType === 'hours' ? 'heures' :
-                         schedule.intervalType === 'days' ? 'jours' :
-                         schedule.intervalType === 'meters' ? 'mètres' : 'mois') + '</p>' +
-                        (schedule.assignedTo ? '<p class="text-xs text-slate-400 mt-1">Assigné à: ' + schedule.assignedTo + '</p>' : '') +
+                        (Number(schedule.intervalValue) > 0
+                            ? '<p class="text-xs text-slate-500 mt-1">Intervalle: Tous les ' + schedule.intervalValue + ' ' +
+                              (schedule.intervalType === 'hours' ? 'heures' :
+                               schedule.intervalType === 'days' ? 'jours' :
+                               schedule.intervalType === 'meters' ? 'mètres' : 'mois') + '</p>'
+                            : '<p class="text-xs text-slate-500 mt-1">Intervention ponctuelle' + (schedule.notes ? ' — ' + escapeHtml(schedule.notes) : '') + '</p>') +
+                        (schedule.assignedTo ? '<p class="text-xs text-slate-400 mt-1">Assigné à: ' + escapeHtml(schedule.assignedTo) + '</p>' : '') +
                         '</div>' +
                         '<div class="flex flex-col gap-2">' +
                         '<button onclick="completeMaintenance(' + schedule.id + ')" class="bg-green-600 hover:bg-green-700 px-3 py-1 rounded text-sm">✓ Compléter</button>' +
@@ -30218,10 +30222,10 @@
                     var machine = machinesMap[hist.machineId] || { location: 'Machine inconnue' };
                     html += '<div class="bg-slate-800 p-3 rounded-lg flex justify-between items-center">' +
                         '<div>' +
-                        '<p class="font-semibold">' + hist.description + '</p>' +
-                        '<p class="text-xs text-slate-400">' + machine.id + ' - ' + hist.date +
+                        '<p class="font-semibold">' + escapeHtml(hist.description) + '</p>' +
+                        '<p class="text-xs text-slate-400">' + escapeHtml(hist.machineId) + ' - ' + hist.date +
                         (hist.cost ? ' | ' + _gedMaintFmtCost(hist.cost) : '') +
-                        (hist.technician ? ' | Technicien: ' + hist.technician : '') + '</p>' +
+                        (hist.technician ? ' | Technicien: ' + escapeHtml(hist.technician) : '') + '</p>' +
                         '</div>' +
                         '<span class="bg-green-600 px-2 py-1 rounded text-xs">Effectuée</span>' +
                         '</div>';
@@ -30232,7 +30236,170 @@
             
             content.innerHTML = html;
             syncMaintenanceNotifyFormFromPolicy();
+            gedMaintChargerPrestart();
         }
+
+        // ── Anomalies signalées par le Prestart : défauts relevés par les opérateurs avant le démarrage
+        //    (LV, engins lourds, foreuses). La maintenance les confirme : prise en charge (intervention
+        //    corrective au planning si une foreuse est choisie), puis réparation (historique de la foreuse,
+        //    défaut clôturé dans le Prestart, visible du chef et du volet Santé & sécurité).
+        var _gedMaintPrestart = null;
+        var GED_PRESTART_ID = /^[A-Za-z0-9-]{8,64}$/;
+        var GED_PRESTART_FICHES = { lv: 'Véhicule léger', engin: 'Engin lourd', foreuse: 'Foreuse' };
+        function _gedPrestartJour(iso) { return /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
+        function _gedPrestartMoment(iso) {
+            var d = new Date(iso || '');
+            return isNaN(d) ? '' : d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+        function _gedPrestartLien(url) { return /^https?:\/\//.test(url || '') ? escapeHtmlForAttr(url) : '#'; }
+
+        function gedMaintChargerPrestart() {
+            var zone = document.getElementById('gedMaintPrestart');
+            if (!zone) return;
+            apiRequest('/maintenance/prestart').then(function (d) {
+                _gedMaintPrestart = d || {};
+                _gedMaintPrestartAfficher(zone, _gedMaintPrestart);
+            }).catch(function () { zone.innerHTML = ''; });
+        }
+        window.gedMaintChargerPrestart = gedMaintChargerPrestart;
+
+        function _gedMaintPrestartAfficher(zone, d) {
+            if (!document.body.contains(zone)) return;
+            if (!d.active) {
+                // sans abonnement Prestart : rien ; Prestart injoignable : une ligne discrète
+                zone.innerHTML = d.error ? '<p class="text-xs text-slate-400 mb-4">Anomalies du Prestart indisponibles pour le moment (' + escapeHtml(d.error) + ').</p>' : '';
+                return;
+            }
+            var ouverts = (d.ouverts || []).filter(function (f) { return GED_PRESTART_ID.test(f.id || ''); });
+            var inaptes = ouverts.filter(function (f) { return f.statut === 'INAPTE' && !f.pec_le; }).length;
+            var aConfirmer = ouverts.filter(function (f) { return !f.pec_le; }).length;
+            var bord = inaptes ? '#DC3545' : aConfirmer ? '#F5B800' : '#28A745';
+            zone.innerHTML = '<div class="mb-6 ged-content-panel p-4 rounded-lg" style="border-left:4px solid ' + bord + '">' +
+                '<div class="flex flex-wrap justify-between items-center gap-2 mb-3">' +
+                    '<h4 class="text-lg font-bold">&#x1F69C; Anomalies signalées par le Prestart' + (ouverts.length ? ' (' + ouverts.length + ')' : '') + '</h4>' +
+                    '<span class="text-xs text-slate-400">' + (aConfirmer
+                        ? aConfirmer + ' à confirmer' + (inaptes ? ', dont ' + inaptes + ' engin(s) inapte(s)' : '')
+                        : 'Défauts relevés par les opérateurs avant le démarrage') + '</span>' +
+                '</div>' +
+                (ouverts.length
+                    ? '<div class="space-y-3">' + ouverts.map(_gedMaintPrestartCarte).join('') + '</div>'
+                    : '<p class="text-sm text-slate-400">Aucune anomalie en attente : tous les défauts signalés sont réparés.</p>') +
+                '</div>';
+        }
+
+        function _gedMaintPrestartCarte(f) {
+            var inapte = f.statut === 'INAPTE';
+            var engin = f.engin || {};
+            var it = f.intervention || null;
+            var id = f.id;
+            var points = (f.points_nc || []).map(function (p) {
+                return '<li' + (p.critique ? ' style="color:#DC3545;font-weight:700"' : '') + '>' + (p.critique ? '&#9733; ' : '&bull; ') +
+                    escapeHtml(p.titre) + (p.defaut ? ' : ' + escapeHtml(p.defaut) : '') + '</li>';
+            }).join('');
+            var detailEngin = [engin.modele, f.site_nom ? 'site ' + f.site_nom : ''].filter(Boolean).join(' · ');
+            return '<div class="ged-content-panel p-4 rounded-lg border-2 ' + (inapte && !f.pec_le ? 'border-red-500' : 'border-slate-600') + '">' +
+                '<div class="flex flex-wrap justify-between items-start gap-3">' +
+                '<div class="flex-1" style="min-width:240px">' +
+                    '<div class="flex flex-wrap items-center gap-2 mb-2">' +
+                        (inapte ? '<span class="bg-red-600 px-2 py-1 rounded text-xs">ENGIN INAPTE</span>'
+                                : '<span class="bg-orange-600 px-2 py-1 rounded text-xs">SOUS RÉSERVE</span>') +
+                        '<span class="bg-slate-600 px-2 py-1 rounded text-xs">' + escapeHtml(GED_PRESTART_FICHES[f.type] || f.type) + '</span>' +
+                        (f.pec_le ? '<span class="px-2 py-1 rounded text-xs" style="background:#2563EB;color:#fff">PRIS EN CHARGE</span>'
+                                  : '<span class="px-2 py-1 rounded text-xs" style="background:#F5B800;color:#1F2937">À CONFIRMER</span>') +
+                    '</div>' +
+                    '<p class="font-semibold text-lg">' + escapeHtml(f.equipement) +
+                        (detailEngin ? ' <span class="text-sm font-normal text-slate-400">' + escapeHtml(detailEngin) + '</span>' : '') + '</p>' +
+                    '<ul class="text-sm mt-1 space-y-0.5">' + points + '</ul>' +
+                    '<p class="text-xs text-slate-400 mt-2">Prestart du ' + escapeHtml(_gedPrestartJour(f.date)) +
+                        (f.shift ? ' · poste ' + escapeHtml(f.shift) : '') + ' · ' + escapeHtml(f.operateur) + '</p>' +
+                    (f.pec_le ? '<p class="text-xs mt-1" style="color:#3B82F6;font-weight:600">&#x1F527; Pris en charge par ' + escapeHtml(f.pec_par) +
+                        ' le ' + escapeHtml(_gedPrestartMoment(f.pec_le)) + (f.pec_note ? ' — ' + escapeHtml(f.pec_note) : '') + '</p>' : '') +
+                '</div>' +
+                '<div class="flex flex-col gap-2">' +
+                    (f.pec_le ? '' : '<button type="button" onclick="gedMaintPrestartForm(\'' + id + '\',\'pec\')" class="ged-btn-primary px-3 py-1 rounded text-sm">Prendre en charge</button>') +
+                    '<button type="button" onclick="gedMaintPrestartForm(\'' + id + '\',\'repare\')" class="bg-green-600 hover:bg-green-700 px-3 py-1 rounded text-sm">&#x2713; Réparé</button>' +
+                    '<a href="' + _gedPrestartLien(f.impression) + '" target="_blank" rel="noopener" class="ged-btn-secondary px-3 py-1 rounded text-sm text-center">&#x1F5A8; Fiche</a>' +
+                '</div>' +
+                '</div>' +
+                '<div id="gpf_' + id + '" class="hidden mt-3 pt-3 border-t border-slate-600"></div>' +
+                '</div>';
+        }
+
+        function gedMaintPrestartForm(id, action) {
+            if (!GED_PRESTART_ID.test(id || '')) return;
+            var f = ((_gedMaintPrestart && _gedMaintPrestart.ouverts) || []).find(function (o) { return o.id === id; });
+            var zone = document.getElementById('gpf_' + id);
+            if (!f || !zone) return;
+            var it = f.intervention || {};
+            var moi = (currentUser && (currentUser.name || currentUser.username)) || '';
+            var auj = new Date().toISOString().slice(0, 10);
+            var numero = f.engin && f.engin.numero ? f.engin.numero : f.equipement;
+            // foreuse proposée : seulement si son identifiant est exactement le numéro de l'engin
+            var proposee = (drills || []).find(function (d) { return drillIdsMatch(d.id, numero); });
+            var champ = function (lib, html) { return '<div><label class="block text-sm font-semibold mb-1">' + lib + '</label>' + html + '</div>'; };
+            var saisie = function (k, type, val, attrs) {
+                return '<input type="' + type + '" id="gpf_' + k + '_' + id + '" value="' + escapeHtmlForAttr(val) + '" ' + (attrs || '') + ' class="w-full border rounded px-3 py-2">';
+            };
+            var foreuse = it.machineId
+                ? champ('Foreuse', '<p class="text-sm py-2">' + escapeHtml(it.machineId) + ' <span class="text-xs text-slate-400">(intervention au planning)</span></p>')
+                : champ('Foreuse concernée', '<select id="gpf_machine_' + id + '" class="w-full border rounded px-3 py-2">' +
+                    '<option value="">Aucune (véhicule léger ou engin hors GEDRILLING)</option>' +
+                    (drills || []).map(function (d) {
+                        return '<option value="' + escapeHtmlForAttr(d.id) + '"' + (proposee && proposee.id === d.id ? ' selected' : '') + '>' +
+                            escapeHtml(d.id + (d.location ? ' - ' + d.location : '')) + '</option>';
+                    }).join('') + '</select>');
+            var html = action === 'pec'
+                ? '<p class="text-sm font-semibold mb-2">Prise en charge par la maintenance</p>' +
+                  '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+                    champ('Intervenant *', saisie('par', 'text', moi, 'maxlength="80" placeholder="Nom du mécanicien"')) +
+                    foreuse +
+                    champ('Intervention prévue le', saisie('date', 'date', auj)) +
+                    champ('Note', saisie('note', 'text', '', 'maxlength="400" placeholder="Pièce commandée, diagnostic…"')) +
+                  '</div>' +
+                  '<p class="text-xs text-slate-400 mt-2">Avec une foreuse, une intervention corrective entre au planning (priorité critique si l’engin est inapte). Le chef voit la prise en charge dans le Prestart.</p>'
+                : '<p class="text-sm font-semibold mb-2">Réparation</p>' +
+                  '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+                    champ('Réparé par *', saisie('par', 'text', it.prisPar || moi, 'maxlength="80"')) +
+                    foreuse +
+                    champ('Date', saisie('date', 'date', auj)) +
+                    champ('Durée (h)', saisie('duree', 'number', '', 'min="0" step="0.5"')) +
+                    champ('Coût (FCFA)', saisie('cout', 'number', '', 'min="0" step="1"')) +
+                    champ('Note', saisie('note', 'text', '', 'maxlength="400" placeholder="Réparation faite, pièce remplacée…"')) +
+                  '</div>' +
+                  '<p class="text-xs text-slate-400 mt-2">Le défaut est clôturé dans le Prestart. Avec une foreuse, la réparation entre dans son historique de maintenance' +
+                    (it.scheduleId ? ' et l’intervention sort du planning' : '') + '.</p>';
+            zone.innerHTML = html +
+                '<p id="gpf_err_' + id + '" class="text-sm mt-2" style="color:#DC3545"></p>' +
+                '<div class="flex gap-2 mt-2">' +
+                    '<button type="button" id="gpf_ok_' + id + '" onclick="gedMaintPrestartValider(\'' + id + '\',\'' + (action === 'pec' ? 'pec' : 'repare') + '\')" class="' +
+                        (action === 'pec' ? 'ged-btn-primary' : 'bg-green-600 hover:bg-green-700') + ' px-4 py-2 rounded text-sm font-semibold">Enregistrer</button>' +
+                    '<button type="button" onclick="document.getElementById(\'gpf_' + id + '\').classList.add(\'hidden\')" class="ged-btn-secondary px-4 py-2 rounded text-sm">Annuler</button>' +
+                '</div>';
+            zone.classList.remove('hidden');
+            var premier = document.getElementById('gpf_par_' + id);
+            if (premier) premier.focus();
+        }
+        window.gedMaintPrestartForm = gedMaintPrestartForm;
+
+        function gedMaintPrestartValider(id, action) {
+            if (!GED_PRESTART_ID.test(id || '')) return;
+            var v = function (k) { var el = document.getElementById('gpf_' + k + '_' + id); return el ? String(el.value || '').trim() : ''; };
+            var err = document.getElementById('gpf_err_' + id);
+            var corps = { par: v('par'), note: v('note'), date: v('date'), machineId: v('machine') };
+            if (action === 'repare') { corps.duration = v('duree'); corps.cost = v('cout'); }
+            if (!corps.par) { err.textContent = action === 'pec' ? 'Indiquez qui prend le défaut en charge.' : 'Indiquez qui a réparé.'; return; }
+            var ok = document.getElementById('gpf_ok_' + id);
+            if (ok) ok.disabled = true;
+            err.textContent = '';
+            apiRequest('/maintenance/prestart/' + encodeURIComponent(id) + '/' + action, 'POST', corps).then(function () {
+                showGedToast(action === 'pec' ? 'Défaut pris en charge par la maintenance' : 'Réparation enregistrée : défaut clôturé dans le Prestart', 'success');
+                renderMaintenanceView();
+            }).catch(function (e) {
+                if (ok) ok.disabled = false;
+                err.textContent = (e && e.message) || 'Enregistrement impossible';
+            });
+        }
+        window.gedMaintPrestartValider = gedMaintPrestartValider;
 
         function showAddMaintenanceModal(machineId = null) {
             document.getElementById('maintenanceModalTitle').textContent = 'Nouvelle Planification de Maintenance';
@@ -36665,7 +36832,9 @@
                 contract_expired: 'Contrat expiré',
                 contract_expiring: 'Contrat expire bientôt',
                 invoice_overdue: 'Facture en souffrance',
-                no_daily_entry: 'Saisie manquante'
+                no_daily_entry: 'Saisie manquante',
+                prestart_inapte: 'Prestart : engin inapte',
+                prestart_defauts: 'Prestart : défauts signalés'
             };
 
             window.renderAlertList = function(data, list) {
