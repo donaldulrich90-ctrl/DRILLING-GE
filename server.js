@@ -1438,7 +1438,7 @@ require('./routes/planification')(app, { db, getEnterpriseId });
 require('./routes/besoins')(app, { db, getEnterpriseId });
 require('./routes/soustraitants')(app, { db, getEnterpriseId });
 require('./routes/attendance')(app, { db, getEnterpriseId });
-require('./routes/prestart')(app, { getEnterpriseId });
+require('./routes/prestart')(app, { db, getEnterpriseId });
 
 // ============================================
 // ROUTES API - MACHINES (DRILLS)
@@ -4407,7 +4407,12 @@ app.post('/api/maintenance-schedules/:id/complete', (req, res) => {
                     : [date, Number(duration) || 0, nextDate, nextHours, scheduleId];
                 db.run(upSql, upParams, (err3) => {
                     if (err3) return res.status(500).json({ error: err3.message });
-                    res.json({ message: 'Maintenance complétée', historyId: histId, nextMaintenanceDate: nextDate });
+                    const reponse = { message: 'Maintenance complétée', historyId: histId, nextMaintenanceDate: nextDate };
+                    // Intervention née d'un défaut du Prestart : elle sort du planning (l'historique la garde)
+                    // et le défaut est clôturé dans le Prestart.
+                    require('./routes/prestart').apresCompletion(db, schedule, histId, { technician, notes })
+                        .then((p) => res.json(p ? { ...reponse, nextMaintenanceDate: null, prestart: p } : reponse))
+                        .catch((e) => { console.error('[prestart]', e.message); res.json(reponse); });
                 });
             }
         );
