@@ -3609,6 +3609,19 @@
                         </div>
                         <p class="text-xs text-slate-500 mt-2">Le rôle n’est qu’un libellé : c’est cette liste qui décide des accès. Seul l’<strong class="text-slate-400">Administrateur</strong> voit tout (y compris la gestion des comptes).</p>
                     </div>
+                    <div class="mb-4 border-t border-slate-600 pt-4" id="accountConfidentialSection">
+                        <label class="block text-slate-400 mb-2 font-semibold">🔒 Confidentialité</label>
+                        <div class="bg-slate-700 p-3 rounded-lg space-y-2">
+                            <label class="flex items-start gap-2 cursor-pointer">
+                                <input type="checkbox" id="restrictDirectionDashboard" class="w-4 h-4 text-blue-600 rounded mt-0.5">
+                                <span class="text-slate-300 text-sm">
+                                    Masquer le bandeau « Vue Direction »
+                                    <span class="block text-xs text-slate-500 mt-0.5">KPI financiers consolidés (facturation, encaissements, impayés, contrats actifs, mètres) sur le tableau de bord.</span>
+                                </span>
+                            </label>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">Le bandeau direction est déjà caché pour tout rôle non-dirigeant (foreur, superviseur, ingénieur, santé & sécurité, administratif, visiteur). Cochez ici pour le masquer en plus à un gestionnaire précis (ex. gestionnaire de site qui ne doit pas voir les chiffres du siège).</p>
+                    </div>
                     <div class="mb-4 border-t border-slate-600 pt-4" id="accountSitesSection">
                         <label class="block text-slate-400 mb-2 font-semibold">Sites accessibles</label>
                         <p class="text-xs text-slate-500 mb-2">Vide = accès à tous les sites. Sinon, sélectionnez les sites autorisés pour ce compte.</p>
@@ -7435,15 +7448,27 @@
             initDashProductionChart();
         }
 
+        // Rôles considérés « direction / gestion » — SEULS ceux-ci voient par défaut
+        // les KPI financiers (facturation, encaissement, impayés, mètres consolidés).
+        // Historiquement la fonction retournait true pour un rôle vide (`!role`),
+        // ce qui exposait la Vue Direction à tout compte sans rôle précis. Corrigé.
         function isManagementRole(role) {
-            return !role || ['admin','super_admin','gestionnaire','gestionnaire_site'].indexOf(role) >= 0;
+            return ['admin','super_admin','platform_owner','gestionnaire','gestionnaire_site'].indexOf(String(role || '')) >= 0;
         }
 
         function renderRoleDashboard() {
             var role = (typeof currentUser !== 'undefined' && currentUser) ? (currentUser.role || '') : '';
             var box = document.getElementById('directionDashboard');
             if (!box) return;
-            if (isManagementRole(role)) {
+            // Deux verrous indépendants :
+            //   1) le rôle doit être un rôle de direction/gestion (isManagementRole) ;
+            //   2) la restriction explicite restrictDirectionDashboard, si cochée par
+            //      le propriétaire pour cet utilisateur, masque la vue même pour un
+            //      gestionnaire — utile quand on veut cloisonner un gestionnaire site
+            //      des chiffres du siège.
+            var restrictions = (currentUser && currentUser.restrictions) || {};
+            var explicitHide = !!restrictions.restrictDirectionDashboard;
+            if (isManagementRole(role) && !explicitHide) {
                 box.classList.remove('hidden');
                 renderDirectionKPIs();
             } else {
@@ -29737,6 +29762,9 @@
                 var el = document.getElementById(id);
                 if (el) el.checked = false;
             });
+            // Case « Masquer Vue Direction » : décochée par défaut sur un nouveau compte.
+            var hideDirCbNew = document.getElementById('restrictDirectionDashboard');
+            if (hideDirCbNew) hideDirCbNew.checked = false;
 
             populateAccountRoleSelectFromPolicy();
             document.getElementById('accountModal').classList.remove('hidden');
@@ -29784,6 +29812,13 @@
             // les accès par défaut du rôle (pour préserver l'accès d'un ancien compte).
             setAccountAccessCheckboxes(accountAllowedViews(user));
 
+            // Confidentialité : relire la case « Masquer Vue Direction » depuis les restrictions.
+            var hideDirCb = document.getElementById('restrictDirectionDashboard');
+            if (hideDirCb) {
+                var r = (user && user.restrictions) || {};
+                hideDirCb.checked = !!r.restrictDirectionDashboard;
+            }
+
             updateAccountRestrictions();
             document.getElementById('accountModal').classList.remove('hidden');
         }
@@ -29823,7 +29858,22 @@
                     checkbox.disabled = false;
                 }
             });
-            
+
+            // La case « Masquer Vue Direction » n'a de sens que pour un rôle qui
+            // verrait sinon ce bandeau. On la verrouille et la décoche pour les
+            // rôles non-dirigeants (le bandeau leur est déjà caché par le rôle)
+            // et pour admin (tout accès d'office).
+            var hideDirCb = document.getElementById('restrictDirectionDashboard');
+            if (hideDirCb) {
+                var seesDirByRole = isManagementRole(role) && role !== 'admin';
+                if (!seesDirByRole) {
+                    hideDirCb.disabled = true;
+                    hideDirCb.checked = false;
+                } else {
+                    hideDirCb.disabled = false;
+                }
+            }
+
             // Section sites : masquer pour admin (voit tous les sites), afficher pour les autres
             var sitesSection = document.getElementById('accountSitesSection');
             if (sitesSection) {
@@ -29904,6 +29954,12 @@
             var restrictions = {};
             if (role !== 'admin') {
                 restrictions.allowedViews = collectAccountAllowedViews();
+            }
+            // Confidentialité : masquer le bandeau « Vue Direction » (KPI financiers
+            // consolidés) même pour un rôle qui en bénéficierait normalement.
+            var hideDirCb = document.getElementById('restrictDirectionDashboard');
+            if (hideDirCb && hideDirCb.checked) {
+                restrictions.restrictDirectionDashboard = true;
             }
             
             // Collecter les sites accessibles (vide = tous les sites, sauf pour admin qui a toujours tout)
