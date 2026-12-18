@@ -1028,9 +1028,14 @@ db.serialize(() => {
             maintenanceType TEXT DEFAULT '',
             estimatedHours REAL DEFAULT 0,
             maintenanceScheduleId INTEGER,
+            aideOperatorEmployeeId INTEGER,
+            aideOperatorName TEXT DEFAULT '',
+            operatorCompany TEXT DEFAULT '',
+            aideOperatorCompany TEXT DEFAULT '',
             createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
             FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id),
+            FOREIGN KEY (aideOperatorEmployeeId) REFERENCES employees(id),
             FOREIGN KEY (maintenanceScheduleId) REFERENCES maintenanceSchedules(id)
         )
     `, (err) => {

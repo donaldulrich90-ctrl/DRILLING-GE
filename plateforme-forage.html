@@ -9393,6 +9393,48 @@
             return '<span style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;background:' + v[0] + '">' + _spEscH(v[1]) + '</span>';
         };
         function _spTodayStr() { try { return (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(new Date()) : new Date().toISOString().slice(0, 10); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+        // Entreprises présentes sur le chantier : abonné principal + sous-traitants connus
+        // (ST.subs chargés via le module Sous-traitants) + entreprises déjà saisies dans
+        // les tâches existantes. Dédoublonnage case-insensitive.
+        function _spCollectCompanies() {
+            var set = {}; var list = [];
+            var push = function (name) {
+                if (!name) return;
+                var k = String(name).trim(); if (!k) return;
+                var low = k.toLowerCase();
+                if (set[low]) return;
+                set[low] = 1; list.push(k);
+            };
+            try { push((typeof companyInfo !== 'undefined' && companyInfo) ? companyInfo.name : ''); } catch (e) {}
+            try {
+                var ent = (typeof resolveCurrentEnterprise === 'function') ? resolveCurrentEnterprise() : null;
+                if (ent) push(ent.name);
+            } catch (e) {}
+            try { if (typeof ST !== 'undefined' && ST && Array.isArray(ST.subs)) ST.subs.forEach(function (s) { push(s.name); }); } catch (e) {}
+            try {
+                // Récupère aussi les entreprises déjà saisies dans les tâches d'autres programmes récents
+                (_spState.programs || []).forEach(function () {});
+                if (_spState.current && Array.isArray(_spState.current.tasks)) {
+                    _spState.current.tasks.forEach(function (t) {
+                        push(t.operatorCompany);
+                        push(t.aideOperatorCompany);
+                    });
+                }
+            } catch (e) {}
+            // Charge les sous-traitants en arrière-plan la première fois, pour que
+            // le prochain ouverture du formulaire les ait.
+            try {
+                if (typeof ST === 'undefined' || !ST || !Array.isArray(ST.subs) || !ST.subs.length) {
+                    if (typeof apiRequest === 'function') {
+                        apiRequest('/soustraitants', 'GET').then(function (r) {
+                            if (typeof ST === 'undefined') { window.ST = { subs: [] }; }
+                            if (Array.isArray(r)) ST.subs = r;
+                        }).catch(function () {});
+                    }
+                }
+            } catch (e) {}
+            return list;
+        }
         function _spYesterdayStr() {
             var d = new Date(); d.setDate(d.getDate() - 1);
             try { return (typeof getLocalDateYYYYMMDD === 'function') ? getLocalDateYYYYMMDD(d) : d.toISOString().slice(0, 10); } catch (e) { return d.toISOString().slice(0, 10); }
@@ -9557,15 +9599,20 @@
             } else if (t.status === 'done' && t.completionNote) {
                 realization = '<p class="text-xs text-emerald-300 mt-1">✅ ' + _spEscH(t.completionNote) + '</p>';
             }
+            var crew = '<div class="text-xs text-slate-300 mt-1">'
+                + '👷 <strong>' + _spEscH(t.operatorName || '—') + '</strong>'
+                + (t.operatorCompany ? ' <span class="text-slate-500">(' + _spEscH(t.operatorCompany) + ')</span>' : '')
+                + (t.aideOperatorName ? ' · 🤝 ' + _spEscH(t.aideOperatorName) + (t.aideOperatorCompany && t.aideOperatorCompany !== t.operatorCompany ? ' <span class="text-slate-500">(' + _spEscH(t.aideOperatorCompany) + ')</span>' : '') : '')
+                + '</div>';
             return '<div class="border ' + borderColor + ' rounded-lg p-3 ' + bgColor + '">'
                 + '<div class="flex flex-wrap justify-between items-start gap-2 mb-2">'
                 +   '<div class="flex-1 min-w-[200px]"><div class="flex flex-wrap items-center gap-2 mb-1">'
                 +     kindBadge
                 +     '<span class="font-mono text-amber-300">' + _spEscH(t.drillId) + '</span>'
-                +     '<span class="text-white font-semibold">' + _spEscH(t.operatorName || '—') + '</span>'
                 +     _spPriorityBadge(t.priority)
                 +     _spTaskStatusBadge(t.status)
                 +   '</div>'
+                +   crew
                 +   infos
                 +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + _spEscH(t.instructions) + '</p>' : '')
                 +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + _spEscH(t.hseNotes) + '</p>' : '')
@@ -9628,12 +9675,20 @@
                 var notes = [];
                 if (instr) notes.push('<strong>🛠</strong> ' + esc(instr));
                 if (hse) notes.push('<strong>🦺 HSE</strong> ' + esc(hse));
+                var crewHtml = '<div class="op-main"><strong>' + esc(t.operatorName || '—') + '</strong>'
+                    + (t.operatorCompany ? '<span class="co"> — ' + esc(t.operatorCompany) + '</span>' : '')
+                    + '</div>';
+                if (t.aideOperatorName) {
+                    crewHtml += '<div class="op-aide"><em>Aide :</em> ' + esc(t.aideOperatorName)
+                        + (t.aideOperatorCompany && t.aideOperatorCompany !== t.operatorCompany ? '<span class="co"> — ' + esc(t.aideOperatorCompany) + '</span>' : '')
+                        + '</div>';
+                }
                 return '<tr>'
                     + '<td class="num">' + (i + 1) + '</td>'
                     + '<td class="kind ' + (isMnt ? 'mnt' : 'drl') + '">' + kind + '</td>'
                     + '<td class="prio prio-' + (t.priority || 2) + '">' + prioLabel(t.priority) + '</td>'
                     + '<td class="drill">' + esc(t.drillId || '—') + '</td>'
-                    + '<td class="op">' + esc(t.operatorName || '—') + '</td>'
+                    + '<td class="op">' + crewHtml + '</td>'
                     + '<td class="target">' + esc(target) + '</td>'
                     + '<td class="notes">' + (notes.join('<br>') || '—') + '</td>'
                     + '<td class="sig">&nbsp;</td>'
@@ -9670,8 +9725,12 @@
                 + '.prio-2 { color: #334155; }'
                 + '.prio-3 { color: #1d4ed8; }'
                 + '.drill { width: 60px; font-family: Menlo, monospace; font-weight: 700; color: #b45309; }'
-                + '.op { width: 130px; font-weight: 600; }'
-                + '.target { width: 140px; color: #334155; }'
+                + '.op { width: 150px; font-weight: 500; font-size: 10px; line-height: 1.35; }'
+                + '.op .op-main { font-weight: 700; color: #0f172a; }'
+                + '.op .op-aide { font-size: 9px; color: #475569; margin-top: 2px; }'
+                + '.op .op-aide em { color: #64748b; font-style: normal; font-weight: 700; }'
+                + '.op .co { color: #1d4ed8; font-weight: 600; font-style: italic; }'
+                + '.target { width: 130px; color: #334155; font-size: 10px; }'
                 + '.notes { font-size: 10px; color: #334155; line-height: 1.35; }'
                 + '.sig { width: 90px; border-left: 1px dashed #94a3b8; }'
                 + '.sign-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18mm; }'
@@ -9712,7 +9771,7 @@
                 + '<h2 class="sec">Tâches par opérateur</h2>'
                 + '<table>'
                 +   '<thead><tr>'
-                +     '<th>#</th><th>Type</th><th>Priorité</th><th>Foreuse</th><th>Opérateur / Technicien</th><th>Lieu / Intervention</th><th>Consignes</th><th>Visa</th>'
+                +     '<th>#</th><th>Type</th><th>Priorité</th><th>Foreuse</th><th>Équipe (opérateur · aide)</th><th>Lieu / Intervention</th><th>Consignes</th><th>Visa</th>'
                 +   '</tr></thead>'
                 +   '<tbody>' + (rows || '<tr><td colspan="8" style="text-align:center;padding:20px;color:#64748b">Aucune tâche</td></tr>') + '</tbody>'
                 + '</table>'
@@ -9844,15 +9903,25 @@
 
         window._spAddTask = function (editing) {
             if (!_spState.current) return;
-            var t = editing || { drillId: '', operatorName: '', location: '', patternId: '', plannedMeters: 0, plannedHoles: 0, priority: 2, instructions: '', hseNotes: '' };
+            var t = editing || { drillId: '', operatorName: '', location: '', patternId: '', plannedMeters: 0, plannedHoles: 0, priority: 2, instructions: '', hseNotes: '', operatorCompany: '', aideOperatorName: '', aideOperatorCompany: '' };
             var ex = document.getElementById('spTaskModal'); if (ex) ex.remove();
             var drillOpts = '<option value="">—</option>' + ((typeof drills !== 'undefined' ? drills : []).map(function (d) {
                 return '<option value="' + _spEscH(d.id) + '"' + (d.id === t.drillId ? ' selected' : '') + '>' + _spEscH(d.id) + ' — ' + _spEscH(d.location || '') + '</option>';
             }).join(''));
-            var empOpts = '<option value="">— (saisir à la main) —</option>' + ((typeof employees !== 'undefined' ? employees : []).filter(function (e) { return (e.role || '').match(/foreur|operateur|aide/i); }).map(function (e) {
-                var nm = ((e.firstName || '') + ' ' + (e.lastName || '')).trim();
-                return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(t.operatorEmployeeId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
-            }).join(''));
+            // Opérateur depuis RH (foreur / opérateur) ; aide depuis RH (aide-foreur / aide / manœuvre).
+            var relevantOps = (typeof employees !== 'undefined' ? employees : []).filter(function (e) { return (e.role || '').match(/foreur|operateur|technicien/i); });
+            var relevantAides = (typeof employees !== 'undefined' ? employees : []).filter(function (e) { return (e.role || '').match(/aide|manoeuvre|manœuvre/i); });
+            var buildOpts = function (list, selectedId) {
+                return '<option value="">— (saisir à la main) —</option>' + list.map(function (e) {
+                    var nm = ((e.firstName || '') + ' ' + (e.lastName || '')).trim();
+                    return '<option value="' + e.id + '" data-name="' + _spEscH(nm) + '"' + (String(e.id) === String(selectedId || '') ? ' selected' : '') + '>' + _spEscH(nm) + ' (' + _spEscH(e.role || '') + ')</option>';
+                }).join('');
+            };
+            var empOpts = buildOpts(relevantOps, t.operatorEmployeeId);
+            var aideOpts = buildOpts(relevantAides, t.aideOperatorEmployeeId);
+            // Entreprises déjà présentes : entreprise abonnée + sous-traitants (si chargés).
+            var companies = _spCollectCompanies();
+            var companiesDatalist = '<datalist id="spTkCompaniesDL">' + companies.map(function (c) { return '<option value="' + _spEscH(c) + '"></option>'; }).join('') + '</datalist>';
             var isEdit = !!editing;
             var taskType = (t.taskType === 'maintenance') ? 'maintenance' : 'drilling';
             var maintTypes = ['révision périodique', 'panne / dépannage', 'graissage', 'changement de bit', 'changement d\'huile', 'changement de filtre', 'changement de flexibles', 'inspection', 'autre'];
@@ -9876,8 +9945,25 @@
                 +   '<label class="block"><span class="text-slate-400 text-xs">Priorité</span><select id="spTkPrio" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">'
                 +     [[1,'🔴 Haute'],[2,'Normale'],[3,'Basse']].map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === t.priority ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
                 +   '</select></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabelRH">Opérateur / technicien (depuis RH)</span></span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
-                +   '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabel">Nom de l\'opérateur / technicien</span> *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                +   companiesDatalist
+                // Opérateur principal + son entreprise
+                +   '<div class="sm:col-span-2 border border-slate-600/50 rounded-lg p-3 bg-slate-900/40">'
+                +     '<p class="text-[10px] font-bold tracking-widest uppercase text-amber-300 mb-2">👷 <span id="spTkOpLabelSection">Opérateur principal</span></p>'
+                +     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">'
+                +       '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabelRH">Depuis RH</span></span><select id="spTkEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkOpName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + empOpts + '</select></label>'
+                +       '<label class="block"><span class="text-slate-400 text-xs"><span id="spTkOpLabel">Nom</span> *</span><input type="text" id="spTkOpName" value="' + _spEscH(t.operatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                +       '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Entreprise</span><input type="text" list="spTkCompaniesDL" id="spTkOpCo" value="' + _spEscH(t.operatorCompany || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: WAUD Drilling, sous-traitant XYZ"></label>'
+                +     '</div>'
+                +   '</div>'
+                // Aide-opérateur + son entreprise (section indépendante, grise)
+                +   '<div class="sm:col-span-2 border border-slate-600/50 rounded-lg p-3 bg-slate-900/40" id="spTkAideBlock">'
+                +     '<p class="text-[10px] font-bold tracking-widest uppercase text-slate-300 mb-2">🤝 Aide-opérateur <span class="text-slate-500 normal-case tracking-normal">(binôme, facultatif)</span></p>'
+                +     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">'
+                +       '<label class="block"><span class="text-slate-400 text-xs">Depuis RH</span><select id="spTkAideEmp" onchange="var o=this.options[this.selectedIndex];document.getElementById(\'spTkAideName\').value=o.getAttribute(\'data-name\')||\'\'" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">' + aideOpts + '</select></label>'
+                +       '<label class="block"><span class="text-slate-400 text-xs">Nom</span><input type="text" id="spTkAideName" value="' + _spEscH(t.aideOperatorName || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Prénom Nom"></label>'
+                +       '<label class="sm:col-span-2 block"><span class="text-slate-400 text-xs">Entreprise</span><input type="text" list="spTkCompaniesDL" id="spTkAideCo" value="' + _spEscH(t.aideOperatorCompany || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Même entreprise que l\'opérateur, ou différent"></label>'
+                +     '</div>'
+                +   '</div>'
                 // Bloc Forage
                 +   '<div id="spTkDrillingBlock" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3" style="' + (taskType === 'drilling' ? '' : 'display:none') + '">'
                 +     '<label class="block"><span class="text-slate-400 text-xs">Fosse / Lieu</span><input type="text" list="fossesDatalist" id="spTkLoc" value="' + _spEscH(t.location || '') + '" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" placeholder="Ex: P17"></label>'
@@ -9919,6 +10005,8 @@
             if (opLbl) opLbl.textContent = isMnt ? 'Nom du technicien' : 'Nom de l\'opérateur';
             var opLblRH = document.getElementById('spTkOpLabelRH');
             if (opLblRH) opLblRH.textContent = isMnt ? 'Technicien (depuis RH)' : 'Opérateur (depuis RH)';
+            var opLblSec = document.getElementById('spTkOpLabelSection');
+            if (opLblSec) opLblSec.textContent = isMnt ? 'Technicien principal' : 'Opérateur principal';
         };
         window._spEditTask = function (taskId) {
             var t = (_spState.current.tasks || []).find(function (x) { return x.id === taskId; });
@@ -9931,6 +10019,7 @@
             if (!drillId) { alert('Foreuse requise'); return; }
             if (!operatorName.trim()) { alert('Nom de l\'opérateur / technicien requis'); return; }
             var emp = (document.getElementById('spTkEmp') || {}).value;
+            var aideEmp = (document.getElementById('spTkAideEmp') || {}).value;
             var taskType = (document.getElementById('spTkType') || {}).value || 'drilling';
             var payload = {
                 taskType: taskType,
@@ -9938,6 +10027,10 @@
                 operatorEmployeeId: emp ? parseInt(emp, 10) : null,
                 operatorName: operatorName,
                 operatorRole: taskType === 'maintenance' ? 'technicien' : 'foreur',
+                operatorCompany: (document.getElementById('spTkOpCo') || {}).value || '',
+                aideOperatorEmployeeId: aideEmp ? parseInt(aideEmp, 10) : null,
+                aideOperatorName: (document.getElementById('spTkAideName') || {}).value || '',
+                aideOperatorCompany: (document.getElementById('spTkAideCo') || {}).value || '',
                 priority: parseInt((document.getElementById('spTkPrio') || {}).value, 10) || 2,
                 instructions: (document.getElementById('spTkInstr') || {}).value || '',
                 hseNotes: (document.getElementById('spTkHSE') || {}).value || ''
@@ -33136,6 +33229,9 @@
                 var details = isMnt
                     ? ((t.maintenanceType ? ' · <strong class="text-blue-300">' + esc(t.maintenanceType) + '</strong>' : '') + (t.estimatedHours > 0 ? ' · ⏱ ' + t.estimatedHours + ' h est.' : ''))
                     : ((t.location ? ' · 📍 ' + esc(t.location) : '') + (t.patternId ? ' · <span class="text-amber-200">' + esc(t.patternId) + '</span>' : '') + (t.plannedMeters > 0 ? ' · 🎯 ' + t.plannedMeters + ' m' : '') + (t.plannedHoles > 0 ? ' / ' + t.plannedHoles + ' trous' : ''));
+                var crewLine = '<strong>' + esc(t.operatorName || '—') + '</strong>'
+                    + (t.operatorCompany ? ' <span class="text-slate-400">(' + esc(t.operatorCompany) + ')</span>' : '')
+                    + (t.aideOperatorName ? ' · 🤝 ' + esc(t.aideOperatorName) + (t.aideOperatorCompany && t.aideOperatorCompany !== t.operatorCompany ? ' <span class="text-slate-400">(' + esc(t.aideOperatorCompany) + ')</span>' : '') : '');
                 var html = '<div class="flex items-start gap-3">'
                     + '<div class="text-2xl">' + icon + '</div>'
                     + '<div class="flex-1">'
@@ -33144,7 +33240,7 @@
                     +     '<span class="text-xs text-slate-400">' + esc(_spShiftLabel(p.shift)) + '</span>'
                     +     (p.supervisorName ? '<span class="text-xs text-slate-400">· Sup. ' + esc(p.supervisorName) + '</span>' : '')
                     +   '</div>'
-                    +   '<div class="text-sm text-white"><strong>' + esc(t.operatorName || '—') + '</strong>' + details + '</div>'
+                    +   '<div class="text-sm text-white">' + crewLine + details + '</div>'
                     +   (t.instructions ? '<p class="text-xs text-slate-300 mt-1">🛠 ' + esc(t.instructions) + '</p>' : '')
                     +   (t.hseNotes ? '<p class="text-xs text-orange-300 mt-1">🦺 HSE : ' + esc(t.hseNotes) + '</p>' : '')
                     + '</div></div>';

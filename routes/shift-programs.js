@@ -47,11 +47,13 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             sql: `INSERT INTO shift_program_tasks
                   (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
                    plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex,
-                   taskType, maintenanceType, estimatedHours, maintenanceScheduleId)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)`,
+                   taskType, maintenanceType, estimatedHours, maintenanceScheduleId,
+                   aideOperatorEmployeeId, aideOperatorName, operatorCompany, aideOperatorCompany)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             params: [programId, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
                      t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
-                     t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId]
+                     t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId,
+                     t.aideOperatorEmployeeId, t.aideOperatorName, t.operatorCompany, t.aideOperatorCompany]
         };
     }
 
@@ -79,7 +81,11 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             taskType: taskType,
             maintenanceType: String(t.maintenanceType || '').trim(),
             estimatedHours: Math.max(0, parseFloat(t.estimatedHours) || 0),
-            maintenanceScheduleId: t.maintenanceScheduleId ? parseInt(t.maintenanceScheduleId, 10) : null
+            maintenanceScheduleId: t.maintenanceScheduleId ? parseInt(t.maintenanceScheduleId, 10) : null,
+            aideOperatorEmployeeId: t.aideOperatorEmployeeId ? parseInt(t.aideOperatorEmployeeId, 10) : null,
+            aideOperatorName: String(t.aideOperatorName || '').trim(),
+            operatorCompany: String(t.operatorCompany || '').trim(),
+            aideOperatorCompany: String(t.aideOperatorCompany || '').trim()
         };
     }
 
@@ -313,11 +319,13 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                  SET drillId = ?, operatorEmployeeId = ?, operatorName = ?, operatorRole = ?,
                      location = ?, patternId = ?, plannedMeters = ?, plannedHoles = ?,
                      priority = ?, instructions = ?, hseNotes = ?, orderIndex = ?,
-                     taskType = ?, maintenanceType = ?, estimatedHours = ?, maintenanceScheduleId = ?
+                     taskType = ?, maintenanceType = ?, estimatedHours = ?, maintenanceScheduleId = ?,
+                     aideOperatorEmployeeId = ?, aideOperatorName = ?, operatorCompany = ?, aideOperatorCompany = ?
                  WHERE id = ? AND programId = ?`,
                 [t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
                  t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
                  t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId,
+                 t.aideOperatorEmployeeId, t.aideOperatorName, t.operatorCompany, t.aideOperatorCompany,
                  taskId, id]
             );
             await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);

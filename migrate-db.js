@@ -495,6 +495,13 @@ const migrations = [
     { name: 'shift_program_tasks.maintenanceType', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceType TEXT DEFAULT ''` },
     { name: 'shift_program_tasks.estimatedHours', sql: `ALTER TABLE shift_program_tasks ADD COLUMN estimatedHours REAL DEFAULT 0` },
     { name: 'shift_program_tasks.maintenanceScheduleId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN maintenanceScheduleId INTEGER` },
+    // Chaque foreur peut avoir un aide (binôme) + chaque opérateur appartient
+    // à une entreprise (abonnée ou sous-traitant). Important pour le briefing
+    // et la facturation inter-entreprises.
+    { name: 'shift_program_tasks.aideOperatorEmployeeId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN aideOperatorEmployeeId INTEGER` },
+    { name: 'shift_program_tasks.aideOperatorName', sql: `ALTER TABLE shift_program_tasks ADD COLUMN aideOperatorName TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.operatorCompany', sql: `ALTER TABLE shift_program_tasks ADD COLUMN operatorCompany TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.aideOperatorCompany', sql: `ALTER TABLE shift_program_tasks ADD COLUMN aideOperatorCompany TEXT DEFAULT ''` },
     { name: 'stock_locations.seedCentral', sql: `
         INSERT INTO stock_locations (enterpriseId, name, kind, siteId, isActive, notes)
         SELECT e.id,
