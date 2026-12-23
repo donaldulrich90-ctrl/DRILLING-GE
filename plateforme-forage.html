@@ -22862,6 +22862,12 @@
                 '<p class="text-slate-400 text-xs mt-2">Bilan du mois minier : production vs objectif du mois, par machine, dispo/UoA, arrêts.</p>' +
                 '</div>' +
                 '<div class="border-t border-slate-600 mt-4 pt-4">' +
+                '<p class="text-rose-300 text-sm font-semibold mb-2">📅 Rapport annuel (bilan de l\'année, avec commentaires)</p>' +
+                '<input type="number" id="yearlyReportYear" min="2020" max="2100" value="' + (new Date().getFullYear()) + '" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white mb-3 text-sm">' +
+                '<button type="button" onclick="generateYearlyReport()" class="w-full bg-rose-700 hover:bg-rose-600 text-white px-4 py-2 rounded-lg font-semibold">📅 Générer le rapport annuel</button>' +
+                '<p class="text-slate-400 text-xs mt-2">Bilan des 12 mois miniers : production, dispo/UoA, arrêts, finances, par machine. Zones commentaires éditables (direction, production, finance, maintenance, HSE, perspectives) sauvegardées côté serveur.</p>' +
+                '</div>' +
+                '<div class="border-t border-slate-600 mt-4 pt-4">' +
                 '<p class="text-indigo-300 text-sm font-semibold mb-2">🎯 Targets mensuels (envoyés par la mine)</p>' +
                 '<button type="button" onclick="openMonthlyTargetsModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-semibold">🎯 Saisir / mettre à jour les targets du mois</button>' +
                 '<p class="text-slate-400 text-xs mt-2">Métrage/jour, métrage/mois, foreuses, disponibilité, UoA, heures travaillées. Réinitialise les objectifs utilisés dans les rapports.</p>' +
@@ -26086,6 +26092,364 @@
                 sec('Répartition des arrêts du mois', stopTable) +
                 sec('Visa et signatures', '<div class="daily-signatures">' + signatures + '</div>') +
                 '<footer class="daily-footer"><span>' + escapeHtmlReportCell(companyName) + '<br>Rapport mensuel de production · ' + escapeHtmlReportCell(monthLabel) + '</span><span>Document généré le ' + escapeHtmlReportCell(generatedAt) + '</span></footer>' +
+                '</main></body></html>';
+        }
+
+        // ============================================================
+        // RAPPORT ANNUEL (bilan 12 mois miniers + zones commentaires éditables)
+        //  - Agrège sur les 12 mois miniers de l'année civile saisie.
+        //  - Les commentaires (6 sections) sont persistés via module_state
+        //    sous la clé `yearly_report_<year>_<siteKey>` (siteKey = id du
+        //    site courant, ou "all" si « Tous les sites »). Édition en direct
+        //    dans la fenêtre du rapport, boutons « Enregistrer » et
+        //    « Analyser avec l'IA » dans la barre d'actions.
+        // ============================================================
+        function _yearlyReportSiteKey() {
+            var sid = (typeof currentSiteId !== 'undefined') ? currentSiteId : null;
+            return (sid == null || sid === '') ? 'all' : String(sid);
+        }
+        function _yearlyReportStateKey(year) {
+            return 'yearly_report_' + year + '_s' + _yearlyReportSiteKey();
+        }
+        // Exposé : appelé depuis la fenêtre du rapport (window.opener.saveYearlyComments).
+        window.saveYearlyComments = function (year, comments, feedbackEl) {
+            try {
+                if (!window.API || !window.API.ModuleState) {
+                    if (feedbackEl) feedbackEl.textContent = 'Sauvegarde serveur indisponible (mode local).';
+                    return;
+                }
+                window.API.ModuleState.set(_yearlyReportStateKey(year), { comments: comments, updatedAt: new Date().toISOString() })
+                    .then(function () {
+                        if (feedbackEl) {
+                            feedbackEl.textContent = '✓ Commentaires enregistrés.';
+                            setTimeout(function () { try { feedbackEl.textContent = ''; } catch (e) {} }, 3000);
+                        }
+                    })
+                    .catch(function (err) {
+                        if (feedbackEl) feedbackEl.textContent = 'Erreur : ' + (err && err.message ? err.message : err);
+                    });
+            } catch (e) {
+                if (feedbackEl) feedbackEl.textContent = 'Erreur : ' + (e && e.message ? e.message : e);
+            }
+        };
+        window.loadYearlyComments = function (year) {
+            try {
+                if (!window.API || !window.API.ModuleState) return Promise.resolve(null);
+                return window.API.ModuleState.get(_yearlyReportStateKey(year)).then(function (resp) {
+                    return (resp && resp.data && resp.data.comments) ? resp.data.comments : null;
+                }).catch(function () { return null; });
+            } catch (e) { return Promise.resolve(null); }
+        };
+
+        function generateYearlyReport() {
+            var el = document.getElementById('yearlyReportYear');
+            var year = parseInt(el && el.value ? el.value : String(new Date().getFullYear()), 10);
+            if (!isFinite(year) || year < 2000 || year > 2200) { alert('Année invalide.'); return; }
+            var reportWindow = window.open('', '_blank');
+            if (!reportWindow) { alert('Autorisez l\'ouverture de la fenêtre du rapport.'); return; }
+
+            function openWith(comments) {
+                try {
+                    ensureReportPlanLoaded(function () {
+                        var html = buildYearlyReportDocumentHtml(year, comments || {});
+                        printDailyReport(null, [], reportWindow, html);
+                    }, function () { if (!reportWindow.closed) reportWindow.close(); });
+                } catch (e) {
+                    try {
+                        var html2 = buildYearlyReportDocumentHtml(year, comments || {});
+                        printDailyReport(null, [], reportWindow, html2);
+                    } catch (e2) {
+                        if (!reportWindow.closed) reportWindow.close();
+                        alert('Rapport annuel impossible : ' + (e2 && e2.message));
+                    }
+                }
+            }
+            // Pré-charge les commentaires sauvegardés puis ouvre.
+            window.loadYearlyComments(year).then(openWith);
+        }
+
+        function buildYearlyReportDocumentHtml(year, savedComments) {
+            savedComments = savedComments || {};
+            var sid = (typeof currentSiteId !== 'undefined') ? currentSiteId : null;
+            var all = (typeof getDailyDataForSite === 'function') ? getDailyDataForSite() : (typeof dailyDataRecords !== 'undefined' ? dailyDataRecords : []);
+            var yearStart = year + '-01-01', yearEnd = year + '-12-31';
+            var records = (all || []).filter(function (r) {
+                if (!r || !r.date || isDailyRecordIncompleteDraft(r)) return false;
+                return r.date >= yearStart && r.date <= yearEnd;
+            });
+
+            var dec = function (v, dd) { if (v == null || !isFinite(Number(v))) return 'N/A'; return Number(v).toLocaleString('fr-FR', { minimumFractionDigits: dd == null ? 0 : dd, maximumFractionDigits: dd == null ? 2 : dd }); };
+            var esc = (typeof escapeHtmlReportCell === 'function') ? escapeHtmlReportCell : function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); };
+
+            // Agrégats annuels
+            var tot = { prod: 0, reforeH: 0, reforeM: 0, flush: 0, fuel: 0, sched: 0, used: 0, prodH: 0, bdn: 0, stb: 0, gsa: 0, prd: 0, other: 0 };
+            var wMech = 0, sMech = 0, wUoa = 0, sUoa = 0;
+            var byMonth = {}, byMachine = {}, holeSet = {}, holesManual = 0, daysSet = {};
+            records.forEach(function (r) {
+                var d = _rpData(r), m = computeOperationalReportMetrics(d);
+                tot.prod += m.production || 0; tot.reforeH += parseFloat(m.redrillH) || 0; tot.reforeM += parseFloat(m.redrillM) || 0; tot.flush += parseFloat(m.flushM) || 0;
+                tot.fuel += m.fuel || 0; tot.sched += m.scheduled || 0; tot.used += m.usedHours || 0; tot.prodH += m.productiveHours || 0;
+                tot.bdn += m.bdn || 0; tot.stb += m.stb || 0; tot.gsa += m.gsa || 0; tot.prd += m.prd || 0; tot.other += m.other || 0;
+                if (m.scheduled > 0 && m.mechAvail != null && !isNaN(m.mechAvail)) { wMech += m.mechAvail * m.scheduled; sMech += m.scheduled; }
+                if (m.scheduled > 0 && m.uoa != null && !isNaN(m.uoa)) { wUoa += m.uoa * m.scheduled; sUoa += m.scheduled; }
+                daysSet[r.date] = 1;
+                // Mois minier pour agrégat mensuel (utilise la coupure du site)
+                var mk = (typeof miningMonthKey === 'function') ? miningMonthKey(r.date, _siteIdForDrill ? _siteIdForDrill(r.machineId) : sid) : String(r.date).slice(0, 7);
+                if (!byMonth[mk]) byMonth[mk] = { prod: 0, used: 0, sched: 0, wMech: 0, sMech: 0, wUoa: 0, sUoa: 0, bdn: 0, stb: 0, gsa: 0 };
+                var bM = byMonth[mk]; bM.prod += m.production || 0; bM.used += m.usedHours || 0; bM.sched += m.scheduled || 0;
+                if (m.scheduled > 0 && m.mechAvail != null && !isNaN(m.mechAvail)) { bM.wMech += m.mechAvail * m.scheduled; bM.sMech += m.scheduled; }
+                if (m.scheduled > 0 && m.uoa != null && !isNaN(m.uoa)) { bM.wUoa += m.uoa * m.scheduled; bM.sUoa += m.scheduled; }
+                bM.bdn += m.bdn || 0; bM.stb += m.stb || 0; bM.gsa += m.gsa || 0;
+                var mid = _rpMachineName(r) || r.machineId || '?';
+                if (!byMachine[mid]) byMachine[mid] = { prod: 0, used: 0, sched: 0, wMech: 0, sMech: 0, wUoa: 0, sUoa: 0 };
+                var bm = byMachine[mid]; bm.prod += m.production || 0; bm.used += m.usedHours || 0; bm.sched += m.scheduled || 0;
+                if (m.scheduled > 0 && m.mechAvail != null && !isNaN(m.mechAvail)) { bm.wMech += m.mechAvail * m.scheduled; bm.sMech += m.scheduled; }
+                if (m.scheduled > 0 && m.uoa != null && !isNaN(m.uoa)) { bm.wUoa += m.uoa * m.scheduled; bm.sUoa += m.scheduled; }
+                var hc = parseFloat(d.holesCount);
+                if (isFinite(hc) && hc >= 0) holesManual += Math.round(hc);
+                else (d.holesWorked || []).forEach(function (h) { if (h && h.holeId != null && String(h.holeId).trim() !== '') holeSet[String(h.holeId).trim()] = true; });
+            });
+            var nbDays = Object.keys(daysSet).length;
+            var holeCount = holesManual + Object.keys(holeSet).length;
+            var mMech = sMech > 0 ? wMech / sMech : null;
+            var mUoa = sUoa > 0 ? wUoa / sUoa : null;
+            var rend = tot.used > 0 ? tot.prod / tot.used : null;
+
+            // Objectif annuel = somme des 12 targets mensuels saisis (si disponibles)
+            var goalYear = 0, hasAnyGoal = false;
+            for (var mIdx = 1; mIdx <= 12; mIdx++) {
+                var mKey = year + '-' + String(mIdx).padStart(2, '0');
+                var mt = (typeof getMonthlyTargetForDate === 'function') ? getMonthlyTargetForDate(mKey + '-01') : null;
+                if (mt && mt.metersMonth != null && isFinite(parseFloat(mt.metersMonth))) {
+                    goalYear += parseFloat(mt.metersMonth); hasAnyGoal = true;
+                }
+            }
+            if (!hasAnyGoal) goalYear = null;
+            var varY = goalYear != null ? tot.prod - goalYear : null;
+            var ratePct = (goalYear != null && goalYear > 0) ? (tot.prod / goalYear * 100) : null;
+
+            // Finance : factures + paiements de l'année
+            var invThisYear = (typeof invoices !== 'undefined' ? (invoices || []) : []).filter(function (i) { return i && i.date && i.date >= yearStart && i.date <= yearEnd; });
+            var payThisYear = (typeof payments !== 'undefined' ? (payments || []) : []).filter(function (p) { return p && p.date && p.date >= yearStart && p.date <= yearEnd; });
+            var invTotal = invThisYear.reduce(function (s, i) { return s + (parseFloat(i.total) || 0); }, 0);
+            var payTotal = payThisYear.reduce(function (s, p) { return s + (parseFloat(p.amount) || 0); }, 0);
+            var today = new Date().toISOString().slice(0, 10);
+            var invOverdue = (typeof invoices !== 'undefined' ? (invoices || []) : []).filter(function (i) { return i && i.status === 'pending' && i.dueDate && i.dueDate < today && (i.date || '').slice(0, 4) === String(year); });
+            var overdueTotal = invOverdue.reduce(function (s, i) { return s + (parseFloat(i.total) || 0); }, 0);
+            var currency = (invThisYear.length > 0 && invThisYear[0].currency) || (payThisYear.length > 0 && payThisYear[0].currency) || 'XOF';
+            var fmtMoney = (typeof formatCurrency === 'function') ? function (v) { return formatCurrency(v, currency); } : function (v) { return dec(v) + ' ' + currency; };
+
+            // Maintenance : heures maintenance de l'année (BDN + GSA proche maintenance)
+            var mMaintH = tot.bdn + tot.gsa;
+
+            // HSE : incidents de l'année si registre disponible
+            var hseIncidents = 0;
+            try {
+                var hseReg = (typeof window !== 'undefined' && window.hseIncidents) ? window.hseIncidents : (typeof hseIncidentsList !== 'undefined' ? hseIncidentsList : null);
+                if (Array.isArray(hseReg)) {
+                    hseIncidents = hseReg.filter(function (x) { return x && x.date && x.date >= yearStart && x.date <= yearEnd; }).length;
+                }
+            } catch (e) {}
+
+            // RH : effectif courant (meilleur signal sans date de départ fiable)
+            var hrCount = 0;
+            try {
+                var emp = (typeof employees !== 'undefined' ? (employees || []) : []);
+                hrCount = emp.filter(function (e) { return e && (e.status === 'active' || e.status === 'actif' || !e.status); }).length;
+            } catch (e) {}
+
+            // Bandeau KPI
+            function card(label, value, color, sub) {
+                return '<div class="report-kpi-card"><div class="report-kpi-label">' + esc(label) + '</div>' +
+                    '<div class="report-kpi-value" style="color:' + (color || '#0f172a') + ';">' + esc(value) + '</div>' +
+                    (sub ? '<div class="report-kpi-sub">' + esc(sub) + '</div>' : '') + '</div>';
+            }
+            var fmtM = function (v) { return v == null ? 'N/A' : dec(v) + ' m'; };
+            var pctCmp = function (v) { return v == null ? 'Non renseigné' : dec(v) + ' %'; };
+            var bandeau = '<div class="report-kpi-grid">' +
+                card('Production annuelle', fmtM(tot.prod), '#1e40af', 'cumul 12 mois') +
+                card('Objectif annuel', goalYear != null ? fmtM(goalYear) : 'Non renseigné', '#b45309', 'somme targets mensuels') +
+                card('Écart (réel − objectif)', varY != null ? ((varY >= 0 ? '+' : '−') + dec(Math.abs(varY)) + ' m') : 'N/A', varY == null ? '#0f172a' : (varY >= 0 ? '#166534' : '#b91c1c'), ratePct != null ? ('Taux : ' + dec(ratePct) + ' %') : '') +
+                card('Jours produits', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
+                card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
+                card('Dispo. mécanique', pctCmp(mMech), '#1e40af', '') +
+                card('UoA', pctCmp(mUoa), '#1e40af', '') +
+                card('Trous forés', String(holeCount), '#0f766e', 'sur l\'année') +
+                card('Facturé', fmtMoney(invTotal), '#1e40af', String(invThisYear.length) + ' facture(s)') +
+                card('Encaissé', fmtMoney(payTotal), '#166534', String(payThisYear.length) + ' paiement(s)') +
+                card('Impayés', fmtMoney(overdueTotal), overdueTotal > 0 ? '#b91c1c' : '#0f172a', String(invOverdue.length) + ' facture(s) en retard') +
+                card('Taux d\'encaissement', invTotal > 0 ? dec(payTotal / invTotal * 100) + ' %' : 'N/A', '#0f172a', 'encaissé ÷ facturé') +
+                '</div>';
+
+            // Tableau mois par mois (12 mois)
+            var MONTH_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+            var monthRows = '';
+            var chartLabels = [], chartReal = [], chartGoal = [];
+            for (var i = 1; i <= 12; i++) {
+                var k = year + '-' + String(i).padStart(2, '0');
+                var b = byMonth[k] || { prod: 0, used: 0, sched: 0, wMech: 0, sMech: 0, wUoa: 0, sUoa: 0, bdn: 0, stb: 0, gsa: 0 };
+                var mt2 = (typeof getMonthlyTargetForDate === 'function') ? getMonthlyTargetForDate(k + '-01') : null;
+                var g = (mt2 && mt2.metersMonth != null) ? parseFloat(mt2.metersMonth) : null;
+                var v = g != null ? b.prod - g : null;
+                var tx = (g != null && g > 0) ? (b.prod / g * 100) : null;
+                var dispo = b.sMech > 0 ? (b.wMech / b.sMech) : null;
+                var uoa = b.sUoa > 0 ? (b.wUoa / b.sUoa) : null;
+                chartLabels.push(MONTH_FR[i - 1]);
+                chartReal.push(parseFloat(b.prod.toFixed(1)));
+                chartGoal.push(g);
+                var txCol = tx == null ? '#0f172a' : (tx >= 100 ? '#166534' : (tx >= 80 ? '#b45309' : '#b91c1c'));
+                monthRows += '<tr>' +
+                    '<td class="r-txt">' + esc(MONTH_FR[i - 1] + ' ' + year) + '</td>' +
+                    '<td class="r-num">' + dec(b.prod) + '</td>' +
+                    '<td class="r-num">' + (g != null ? dec(g) : '—') + '</td>' +
+                    '<td class="r-num" style="color:' + txCol + ';font-weight:700">' + (tx != null ? dec(tx) + ' %' : '—') + '</td>' +
+                    '<td class="r-num">' + (dispo != null ? dec(dispo) + ' %' : '—') + '</td>' +
+                    '<td class="r-num">' + (uoa != null ? dec(uoa) + ' %' : '—') + '</td>' +
+                    '<td class="r-num">' + dec(b.bdn + b.stb + b.gsa) + '</td>' +
+                    '</tr>';
+            }
+            var monthTable = '<table class="daily-table"><thead><tr>' +
+                '<th class="r-txt">Mois</th>' +
+                '<th class="r-num">Réalisé (m)</th>' +
+                '<th class="r-num">Objectif (m)</th>' +
+                '<th class="r-num">Taux</th>' +
+                '<th class="r-num">Dispo</th>' +
+                '<th class="r-num">UoA</th>' +
+                '<th class="r-num">Arrêts (h)</th>' +
+                '</tr></thead><tbody>' + monthRows +
+                '<tr class="total"><td class="r-txt"><strong>Année ' + year + '</strong></td>' +
+                '<td class="r-num"><strong>' + dec(tot.prod) + '</strong></td>' +
+                '<td class="r-num"><strong>' + (goalYear != null ? dec(goalYear) : '—') + '</strong></td>' +
+                '<td class="r-num"><strong>' + (ratePct != null ? dec(ratePct) + ' %' : '—') + '</strong></td>' +
+                '<td class="r-num"><strong>' + (mMech != null ? dec(mMech) + ' %' : '—') + '</strong></td>' +
+                '<td class="r-num"><strong>' + (mUoa != null ? dec(mUoa) + ' %' : '—') + '</strong></td>' +
+                '<td class="r-num"><strong>' + dec(tot.bdn + tot.stb + tot.gsa) + '</strong></td>' +
+                '</tr></tbody></table>';
+
+            // Graphe mois par mois
+            var chartHtml = '';
+            if (typeof reportChartToImg === 'function' && typeof Chart !== 'undefined' && chartLabels.length) {
+                var ds = [{ type: 'bar', label: 'Réalisé (m)', data: chartReal, backgroundColor: '#1e40af', borderRadius: 2, order: 2 }];
+                if (hasAnyGoal) ds.push({ type: 'line', label: 'Objectif (m)', data: chartGoal, borderColor: '#ea580c', backgroundColor: '#ea580c', borderWidth: 2, pointRadius: 3, order: 1 });
+                var img = reportChartToImg({ type: 'bar', data: { labels: chartLabels, datasets: ds }, options: { plugins: { legend: { display: true, labels: { color: '#334155', font: { size: 11 } } } }, scales: { y: { beginAtZero: true, ticks: { color: '#334155' }, grid: { color: 'rgba(0,0,0,0.06)' } }, x: { ticks: { color: '#334155' }, grid: { display: false } } } } }, 1300, 320);
+                if (img) chartHtml = '<div style="border:1px solid #e2e8f0;border-radius:6px;padding:10px;"><img src="' + img + '" alt="" style="width:100%;height:auto;display:block;"></div>';
+            }
+
+            // Tableau par machine (cumul annuel)
+            var machKeys = Object.keys(byMachine).sort(function (a, b) { return byMachine[b].prod - byMachine[a].prod; });
+            var machRows = machKeys.map(function (k) {
+                var bm = byMachine[k]; var rr = bm.used > 0 ? bm.prod / bm.used : null;
+                var mm = bm.sMech > 0 ? bm.wMech / bm.sMech : null, mu = bm.sUoa > 0 ? bm.wUoa / bm.sUoa : null;
+                return '<tr><td class="machine-cell">' + esc(k) + '</td>' +
+                    '<td class="r-num">' + dec(bm.prod) + '</td>' +
+                    '<td class="r-num">' + dec(bm.used) + '</td>' +
+                    '<td class="r-num">' + (rr != null ? dec(rr, 2) : 'N/A') + '</td>' +
+                    '<td class="r-num">' + (mm != null ? dec(mm) + ' %' : 'N/A') + '</td>' +
+                    '<td class="r-num">' + (mu != null ? dec(mu) + ' %' : 'N/A') + '</td></tr>';
+            }).join('');
+            var machTable = '<table class="daily-table"><thead><tr><th class="machine-cell">Machine</th><th class="r-num">Prod. (m)</th><th class="r-num">H. util.</th><th class="r-num">Rendement</th><th class="r-num">Dispo</th><th class="r-num">UoA</th></tr></thead><tbody>' +
+                (machRows || '<tr><td class="daily-empty" colspan="6">Aucune donnée sur l\'année.</td></tr>') +
+                '<tr class="total"><td class="r-txt"><strong>Ensemble</strong></td><td class="r-num"><strong>' + dec(tot.prod) + '</strong></td><td class="r-num"><strong>' + dec(tot.used) + '</strong></td><td class="r-num"><strong>' + (rend != null ? dec(rend, 2) : 'N/A') + '</strong></td><td class="r-num"><strong>' + (mMech != null ? dec(mMech) + ' %' : 'N/A') + '</strong></td><td class="r-num"><strong>' + (mUoa != null ? dec(mUoa) + ' %' : 'N/A') + '</strong></td></tr></tbody></table>';
+
+            // Arrêts annuels
+            var totStops = tot.bdn + tot.stb + tot.gsa + tot.prd + tot.other;
+            var stopPct = function (v) { return totStops > 0 ? dec(v / totStops * 100) + ' %' : '—'; };
+            var stopTable = '<table class="daily-table"><thead><tr><th>Type d\'arrêt</th><th class="r-num">Heures</th><th class="r-num">% du total</th></tr></thead><tbody>' +
+                '<tr><td class="r-txt">Pannes mécaniques (BDN)</td><td class="r-num">' + dec(tot.bdn) + '</td><td class="r-num">' + stopPct(tot.bdn) + '</td></tr>' +
+                '<tr><td class="r-txt">Standby (STB)</td><td class="r-num">' + dec(tot.stb) + '</td><td class="r-num">' + stopPct(tot.stb) + '</td></tr>' +
+                '<tr><td class="r-txt">Services / délais (GSA)</td><td class="r-num">' + dec(tot.gsa) + '</td><td class="r-num">' + stopPct(tot.gsa) + '</td></tr>' +
+                '<tr><td class="r-txt">Production / autres</td><td class="r-num">' + dec(tot.prd + tot.other) + '</td><td class="r-num">' + stopPct(tot.prd + tot.other) + '</td></tr>' +
+                '<tr class="total"><td class="r-txt"><strong>Total arrêts</strong></td><td class="r-num"><strong>' + dec(totStops) + '</strong></td><td class="r-num"><strong>' + (totStops > 0 ? '100 %' : '—') + '</strong></td></tr></tbody></table>';
+
+            // Finance : tableau synthétique
+            var financeTable = '<table class="daily-table"><thead><tr><th class="r-txt">Indicateur</th><th class="r-num">Valeur</th><th class="r-num">Commentaire</th></tr></thead><tbody>' +
+                '<tr><td class="r-txt">Factures émises</td><td class="r-num">' + fmtMoney(invTotal) + '</td><td class="r-num">' + invThisYear.length + ' facture(s)</td></tr>' +
+                '<tr><td class="r-txt">Paiements encaissés</td><td class="r-num">' + fmtMoney(payTotal) + '</td><td class="r-num">' + payThisYear.length + ' paiement(s)</td></tr>' +
+                '<tr><td class="r-txt">Impayés (facture échue)</td><td class="r-num" style="color:' + (overdueTotal > 0 ? '#b91c1c' : '#0f172a') + '">' + fmtMoney(overdueTotal) + '</td><td class="r-num">' + invOverdue.length + ' facture(s)</td></tr>' +
+                '<tr class="total"><td class="r-txt"><strong>Taux d\'encaissement</strong></td><td class="r-num"><strong>' + (invTotal > 0 ? dec(payTotal / invTotal * 100) + ' %' : '—') + '</strong></td><td class="r-num">encaissé ÷ facturé</td></tr>' +
+                '</tbody></table>';
+
+            // Zones commentaires éditables
+            var SECTIONS = [
+                { key: 'direction', title: '📝 Mot de la direction', ph: 'Message de la direction, contexte de l\'année, faits marquants…' },
+                { key: 'production', title: '⛏ Analyse de la production', ph: 'Commentaire sur la réalisation vs objectif, montée en cadence, saisonnalité, pattern…' },
+                { key: 'finance', title: '💰 Analyse financière', ph: 'Facturation, encaissement, impayés, marge, tendances. Actions pour améliorer le cash…' },
+                { key: 'maintenance', title: '🔧 Maintenance & disponibilité', ph: 'Causes d\'immobilisation, MTBF/MTTR, pannes récurrentes, plan GMP…' },
+                { key: 'hse', title: '🛡 Santé & sécurité', ph: 'Incidents, presqu\'accidents, formations, chantier propre, campagnes HSE…' },
+                { key: 'perspectives', title: '🎯 Perspectives pour l\'année suivante', ph: 'Objectifs, investissements, recrutements, nouveaux contrats, risques…' }
+            ];
+            function sectionBlock(sec) {
+                var saved = (savedComments && typeof savedComments[sec.key] === 'string') ? savedComments[sec.key] : '';
+                return '<section class="daily-section">' +
+                    '<h2>' + esc(sec.title) + '</h2>' +
+                    '<div class="yr-comment-wrap">' +
+                    '<div class="yr-comment" data-section="' + esc(sec.key) + '" contenteditable="true" spellcheck="true" data-placeholder="' + esc(sec.ph) + '">' + esc(saved) + '</div>' +
+                    '</div>' +
+                    '</section>';
+            }
+
+            // Métadonnées entête
+            var companyName = getReportBrandSubscriberName();
+            var projectLabel = getReportProjectLabel(records);
+            var metaRows = [
+                [{ label: 'Projet / site :', value: projectLabel }, { label: 'Année civile :', value: String(year) }, { label: 'Jours produits :', value: String(nbDays) }],
+                [{ label: 'Facturé :', value: fmtMoney(invTotal) }, { label: 'Encaissé :', value: fmtMoney(payTotal) }, { label: 'Impayés :', value: fmtMoney(overdueTotal) }]
+            ];
+            var generatedAt = new Date().toLocaleString('fr-FR');
+            var sectionN = 0;
+            function sec(title, body) { sectionN += 1; var n = (sectionN < 10 ? '0' : '') + sectionN; return '<section class="daily-section"><h2><span class="daily-section-number">' + n + '</span>' + title + '</h2>' + body + '</section>'; }
+
+            // Styles additionnels pour les zones commentaires + barre d'actions
+            var extraCss = '' +
+                '.yr-comment-wrap { border: 1px dashed #b45309; border-radius: 6px; padding: 10px 12px; background: #fff8ec; }' +
+                '.yr-comment { min-height: 90px; outline: none; color: #1c1917; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }' +
+                '.yr-comment:empty:before { content: attr(data-placeholder); color: #a16207; font-style: italic; }' +
+                '.yr-actionbar { position: sticky; top: 0; z-index: 10; background: #0f172a; color: #fff; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 2px solid #b45309; }' +
+                '.yr-actionbar button { background: #b45309; color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; font-weight: 700; font-size: 13px; cursor: pointer; }' +
+                '.yr-actionbar button.secondary { background: #1e40af; }' +
+                '.yr-actionbar button.ghost { background: transparent; border: 1px solid #94a3b8; color: #f1f5f9; }' +
+                '.yr-actionbar .yr-feedback { font-size: 12px; margin-left: auto; color: #fbbf24; }' +
+                '@media print { .yr-actionbar { display: none; } .yr-comment { border: none; } .yr-comment-wrap { border-color: #e2e8f0; background: transparent; } }';
+
+            // Barre d'actions dans le popup (utilise window.opener pour appeler la plateforme)
+            var actionBar = '' +
+                '<div class="yr-actionbar">' +
+                '<strong>Rapport annuel ' + year + '</strong>' +
+                '<button type="button" onclick="(function(){try{var c={};document.querySelectorAll(\'.yr-comment\').forEach(function(e){c[e.dataset.section]=e.innerText||e.textContent||\'\';});var fb=document.getElementById(\'yrFeedback\');if(window.opener&&window.opener.saveYearlyComments){window.opener.saveYearlyComments(' + year + ',c,fb);}else{if(fb)fb.textContent=\'Fenêtre principale fermée, rouvrez le rapport.\';}}catch(e){alert(\'Erreur : \'+(e&&e.message?e.message:e));}})();">💾 Enregistrer les commentaires</button>' +
+                '<button type="button" class="secondary" onclick="window.print();">🖨 Imprimer / PDF</button>' +
+                '<button type="button" class="ghost" onclick="(function(){try{if(window.opener&&window.opener.geAiStashReport){window.opener.geAiStashReport(\'Rapport annuel ' + year + '\',document.documentElement.outerHTML);if(window.opener.geAiAnalyzeLastReport){window.opener.focus();window.opener.geAiAnalyzeLastReport();}}else{alert(\'Assistant IA indisponible.\');}}catch(e){alert(\'Erreur : \'+(e&&e.message?e.message:e));}})();">🤖 Analyser avec l\'IA</button>' +
+                '<button type="button" class="ghost" onclick="window.close();">Fermer</button>' +
+                '<span id="yrFeedback" class="yr-feedback"></span>' +
+                '</div>';
+
+            return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rapport annuel ' + year + '</title><style>' +
+                REPORT_PRINT_ENTETE_CSS + DAILY_REPORT_PRINT_CSS + extraCss + '</style></head><body>' +
+                actionBar +
+                '<div class="ge-brand-bottom"><img src="' + resolveStaticAssetUrl('ge-logo.png') + '" alt="GOOD ENGINEERS" class="ge-brand-logo"></div>' +
+                '<main class="daily-sheet">' +
+                '<header>' + buildReportStandardEnteteHtml('RAPPORT ANNUEL', records, metaRows) + '<p class="daily-report-audience">BILAN DE L\'ANNÉE ' + year + '</p></header>' +
+                sec('INDICATEURS CLÉS DE L\'ANNÉE', bandeau + (hasAnyGoal ? '' : '<p class="daily-table-note">Aucun target mensuel n\'est saisi pour ' + year + ' — renseignez-les via « 🎯 Targets mensuels » mois par mois pour que l\'objectif annuel se calcule.</p>')) +
+                sectionBlock(SECTIONS[0]) +
+                (chartHtml ? sec('Production mois par mois', chartHtml) : '') +
+                sec('Comparaison mensuelle', monthTable) +
+                sectionBlock(SECTIONS[1]) +
+                sec('Performance par machine (cumul annuel)', machTable) +
+                sec('Répartition des arrêts de l\'année', stopTable) +
+                sectionBlock(SECTIONS[3]) +
+                sec('Bilan financier', financeTable + '<p class="daily-table-note">Facturé = émises dans l\'année · Encaissé = paiements reçus dans l\'année · Impayés = factures ' + year + ' échues et non soldées à ce jour.</p>') +
+                sectionBlock(SECTIONS[2]) +
+                sec('Santé & sécurité, Ressources humaines', '<div class="report-kpi-grid">' +
+                    card('Incidents HSE enregistrés', String(hseIncidents), hseIncidents > 0 ? '#b91c1c' : '#166534', 'sur l\'année ' + year) +
+                    card('Effectif actif', String(hrCount), '#1e40af', 'à la date d\'édition') +
+                    card('Heures maintenance', dec(mMaintH) + ' h', '#7c3aed', 'BDN + GSA') +
+                    '</div>') +
+                sectionBlock(SECTIONS[4]) +
+                sectionBlock(SECTIONS[5]) +
+                sec('Visa et signatures', '<div class="daily-signatures">' +
+                    ['Établi par', 'Contrôlé par', 'Visé par'].map(function (label) {
+                        return '<div class="daily-signature"><div class="daily-signature-title">' + label + '</div><div class="daily-signature-field">Nom / fonction : <span class="daily-signature-line"></span></div><div class="daily-signature-field">Date : <span class="daily-signature-line"></span></div><div class="daily-signature-field">Signature / cachet :</div><div class="daily-signature-space"></div></div>';
+                    }).join('') + '</div>') +
+                '<footer class="daily-footer"><span>' + esc(companyName) + '<br>Rapport annuel · Année ' + year + '</span><span>Document généré le ' + esc(generatedAt) + '</span></footer>' +
                 '</main></body></html>';
         }
 
