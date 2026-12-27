@@ -1286,8 +1286,10 @@
                     <div class="ged-login-language">
                         <label for="uiLangSelectLogin" data-i18n="header.lang">Langue</label>
                         <select id="uiLangSelectLogin" onchange="onUiLangChange(this.value)">
-                            <option value="fr">FR</option>
-                            <option value="en">EN</option>
+                            <option value="fr">FR — Français</option>
+                            <option value="en">EN — English</option>
+                            <option value="zh">ZH — 中文</option>
+                            <option value="hi">HI — हिन्दी</option>
                         </select>
                     </div>
                 </div>
@@ -1434,8 +1436,10 @@
                         <div class="flex items-center gap-1">
                             <label class="text-gray-500 text-xs whitespace-nowrap font-semibold" data-i18n="header.lang">Langue</label>
                             <select id="uiLangSelect" class="bg-white border-2 border-gray-200 rounded px-2 py-1.5 text-sm text-ged-black font-semibold" onchange="onUiLangChange(this.value)">
-                                <option value="fr">FR</option>
-                                <option value="en">EN</option>
+                                <option value="fr">FR — Français</option>
+                                <option value="en">EN — English</option>
+                                <option value="zh">ZH — 中文</option>
+                                <option value="hi">HI — हिन्दी</option>
                             </select>
                         </div>
                         <button type="button" id="gedExperienceButton" class="ged-preferences-btn" onclick="openGedExperienceSettings()" title="Couleurs, animations et alertes vocales">
@@ -1772,6 +1776,8 @@
                         <select id="transSource" class="bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">
                             <option value="fr">FR — Français</option>
                             <option value="en">EN — English</option>
+                            <option value="zh">ZH — 中文</option>
+                            <option value="hi">HI — हिन्दी</option>
                             <option value="ar">AR — العربية</option>
                             <option value="es">ES — Español</option>
                             <option value="de">DE — Deutsch</option>
@@ -1792,6 +1798,8 @@
                     <select id="transTarget" class="mb-3 bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white">
                         <option value="en">EN — English</option>
                         <option value="fr">FR — Français</option>
+                        <option value="zh">ZH — 中文</option>
+                        <option value="hi">HI — हिन्दी</option>
                         <option value="ar">AR — العربية</option>
                         <option value="es">ES — Español</option>
                         <option value="de">DE — Deutsch</option>
@@ -5349,7 +5357,9 @@
         function refreshForageUiI18n() {
             if (!window.ForageI18n) return;
             ForageI18n.applyDom(document);
-            document.documentElement.lang = ForageI18n.getLocale() === 'en' ? 'en' : 'fr';
+            // La langue du document est utilisée par les outils d'accessibilité et le moteur de rendu
+            // pour choisir la bonne tokenisation/césure : on la propage telle quelle.
+            document.documentElement.lang = ForageI18n.getLocale();
             document.title = ForageI18n.t('app.title');
             syncLangSelectors(ForageI18n.getLocale());
             updateGedExperienceButton();
