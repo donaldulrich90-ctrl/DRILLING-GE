@@ -10232,169 +10232,248 @@
         window.renderSouterrain = renderSouterrain;
 
         // ============================================================
-        // CARRIÈRE À CIEL OUVERT (Phase 1 — Extraction)
+        // CARRIÈRE À CIEL OUVERT
         // ============================================================
-        function _cqKey() { return 'ged_cq_data_' + (window.API && window.API.getEnterpriseId ? (window.API.getEnterpriseId() || '0') : '0'); }
+        // Une ligne par saisie sur le serveur (routes/quarry.js). Le stock est calculé :
+        // initial + concassage + retours − ventes ± ajustements.
+        var CQ_LISTS = ['fronts', 'tirs', 'concassages', 'stocks', 'pesees', 'mouvements'];
+        var CQ_KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements' };
+        var _cq = { ent: null, data: null, error: '', busy: false };
+        function _cqEnt() { return (window.API && window.API.getEnterpriseId && window.API.getEnterpriseId()) || ''; }
+        function _cqKey() { return 'ged_cq_data_' + (_cqEnt() || '0'); }
+        function _cqSites() { try { return getSitesForCurrentUser() || []; } catch (e) { return []; } }
+        // Site d'une nouvelle saisie : celui choisi en haut, ou l'unique site.
+        function _cqSite() {
+            if (currentSiteId) return currentSiteId;
+            var s = _cqSites();
+            return s.length === 1 ? s[0].id : null;
+        }
+        function _cqNeedsSite() { return !_cqSite() && _cqSites().length > 1; }
+
+        // Saisies du site choisi en haut (les anciennes, sans site, restent visibles partout).
         function getCQData() {
-            var def = { fronts: [], tirs: [], concassages: [], stocks: [], pesees: [] };
-            try {
-                var raw = localStorage.getItem(_cqKey()); if (!raw) return def;
-                var d = JSON.parse(raw);
-                ['fronts', 'tirs', 'concassages', 'stocks', 'pesees'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
-                return d;
-            } catch (e) { return def; }
+            var src = (_cq.ent === _cqEnt() && _cq.data) || {}, out = {};
+            CQ_LISTS.forEach(function (k) {
+                out[k] = (src[k] || []).filter(function (x) { return !currentSiteId || !x.siteId || x.siteId == currentSiteId; });
+            });
+            return out;
         }
-        function saveCQData(d) {
-            try { localStorage.setItem(_cqKey(), JSON.stringify(d)); } catch (e) {}
-            try { if (window.API && window.API.ModuleState) window.API.ModuleState.set('quarry', d).catch(function () {}); } catch (e) {}
+        function _cqEffect(kind, d) {
+            if (!d.stockId) return 0;
+            if (kind === 'concassage') return parseFloat(d.tonneProduite) || 0;
+            if (kind === 'pesee') return ((parseFloat(d.poidsBrut) || 0) - (parseFloat(d.tare) || 0)) * (d.type === 'entree' ? 1 : -1);
+            return kind === 'mouvement' ? parseFloat(d.delta) || 0 : 0;
         }
-        function cqSyncFromServer() {
-            if (!(window.API && window.API.ModuleState && window.API.getAuthToken && window.API.getAuthToken())) return;
-            window.API.ModuleState.get('quarry').then(function (res) {
-                if (res && res.data && Array.isArray(res.data.fronts)) {
-                    try { localStorage.setItem(_cqKey(), JSON.stringify(res.data)); } catch (e) {}
-                    renderCarriere();
+        // Ajoute aux données du serveur les saisies encore sur l'appareil (hors ligne).
+        function _cqMergePending(data, items) {
+            var known = {};
+            CQ_LISTS.forEach(function (k) { data[k] = data[k] || []; data[k].forEach(function (x) { known[x.id] = true; }); });
+            (items || []).forEach(function (q) {
+                var b = q.data || {}, list = CQ_KINDS[b.kind];
+                if (!list || known[b.uid]) return;
+                var it = Object.assign({}, b.data, { id: b.uid, siteId: b.siteId || null, pending: true });
+                if (b.kind === 'stock') { it.qteDisponible = parseFloat(it.qteInitiale) || 0; data.stocks.push(it); return; }
+                if (!it.stockId && it.grade) {
+                    var same = data.stocks.filter(function (s) { return s.grade === it.grade && (s.siteId || null) == it.siteId; });
+                    if (same.length === 1) it.stockId = same[0].id;
                 }
-            }).catch(function () {});
+                var st = data.stocks.find(function (s) { return s.id === it.stockId; });
+                if (st) st.qteDisponible = Math.round(((parseFloat(st.qteDisponible) || 0) + _cqEffect(b.kind, it)) * 1000) / 1000;
+                if (b.kind === 'front') data.fronts.push(it); else data[list].unshift(it);
+            });
+            return data;
+        }
+        async function cqSyncFromServer() {
+            if (!(window.API && window.API.getAuthToken && window.API.getAuthToken())) return;
+            var ent = _cqEnt();
+            try {
+                var d = await apiRequest('/quarry', 'GET');
+                // Première ouverture : reprise d'un ancien bloc resté sur cet appareil.
+                if (!CQ_LISTS.some(function (k) { return (d[k] || []).length; })) {
+                    var old = null;
+                    try { old = JSON.parse(localStorage.getItem(_cqKey()) || 'null'); } catch (e) {}
+                    if (old && ['fronts', 'tirs', 'concassages', 'stocks', 'pesees'].some(function (k) { return (old[k] || []).length; })) {
+                        var r = await apiRequest('/quarry/import-local', 'POST', { data: old });
+                        if (r && !r.already) d = await apiRequest('/quarry', 'GET');
+                    }
+                }
+                if (ent !== _cqEnt()) return;
+                _cq = { ent: ent, raw: JSON.stringify(d), data: null, error: '', busy: _cq.busy };
+            } catch (e) {
+                if (_cq.ent !== ent) _cq = { ent: ent, data: null, error: '', busy: false };
+                _cq.error = e.message || 'Erreur de chargement';
+            }
+            // Avec ou sans réseau : dernières données reçues + saisies encore sur l'appareil.
+            var items = window.API.Offline ? await window.API.Offline.pendingItems('/quarry/records', ent) : [];
+            if (ent !== _cqEnt()) return;
+            if (_cq.raw) _cq.data = _cqMergePending(JSON.parse(_cq.raw), items);
+            _cqRedraw();
         }
         window.cqSyncFromServer = cqSyncFromServer;
-        function _cqNextId(arr, prefix) { var m = 0; (arr || []).forEach(function (x) { var n = parseInt(String(x.id || '').replace(prefix + '-', ''), 10); if (!isNaN(n) && n > m) m = n; }); return prefix + '-' + String(m + 1).padStart(3, '0'); }
+        window.addEventListener('ged-queue-sent', function () { if (currentMainView === 'carriere') cqSyncFromServer(); });
+        // Redessine sans perdre ce qui est en cours de frappe.
+        function _cqRedraw() {
+            var el = document.getElementById('carriereContent');
+            if (!el) return;
+            var keep = {}, act = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+            el.querySelectorAll('input[id],select[id]').forEach(function (i) { keep[i.id] = i.value; });
+            renderCarriere();
+            Object.keys(keep).forEach(function (id) {
+                var i = document.getElementById(id);
+                if (!i || keep[id] === '') return;
+                var before = i.value; i.value = keep[id];
+                if (i.tagName === 'SELECT' && i.selectedIndex < 0) i.value = before;
+            });
+            if (act && document.getElementById(act)) document.getElementById(act).focus();
+        }
+        function _cqUid(kind) {
+            var r = window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+            return kind + '-' + r;
+        }
+        async function _cqSave(kind, data) {
+            if (_cqNeedsSite()) { alert('Choisissez un site en haut de la page avant d\'enregistrer.'); return false; }
+            if (_cq.busy) return false;
+            _cq.busy = true;
+            var body = { uid: _cqUid(kind), kind: kind, siteId: _cqSite(), data: data };
+            try {
+                try { await apiRequest('/quarry/records', 'POST', body); }
+                catch (e) {
+                    if (!(e.details && e.details.needConfirm)) throw e;
+                    if (!confirm(e.message + '\n\nEnregistrer quand même ? Le stock passera en négatif.')) return false;
+                    body.force = true;
+                    await apiRequest('/quarry/records', 'POST', body);
+                }
+                renderCarriere();          // formulaire vidé
+                await cqSyncFromServer();
+                return true;
+            } catch (e) {
+                alert('Non enregistré : ' + (e.message || e));
+                return false;
+            } finally { _cq.busy = false; }
+        }
+        async function _cqDelete(id, question) {
+            if (!confirm(question)) return;
+            var url = '/quarry/records/' + encodeURIComponent(id);
+            try {
+                try { await apiRequest(url, 'DELETE'); }
+                catch (e) {
+                    if (!(e.details && e.details.needConfirm)) throw e;
+                    if (!confirm(e.message + '\n\nSupprimer quand même ?')) return;
+                    await apiRequest(url + '?force=1', 'DELETE');
+                }
+                await cqSyncFromServer();
+            } catch (e) { alert('Suppression impossible : ' + (e.message || e)); }
+        }
+        function _cqVal(id) { return String((document.getElementById(id) || {}).value || '').trim(); }
+        function _cqNum(id) { return parseFloat(_cqVal(id)) || 0; }
+        // Valeur d'une liste de stocks : « s:<stock> » (existant) ou « g:<grade> » (créé au premier mouvement).
+        function _cqPick(id) {
+            var v = _cqVal(id), st = v.indexOf('s:') === 0 ? getCQData().stocks.find(function (s) { return s.id === v.slice(2); }) : null;
+            return st ? { stockId: st.id, grade: st.grade } : { stockId: '', grade: v.indexOf('g:') === 0 ? v.slice(2) : '' };
+        }
 
         window.cqAddFront = function () {
-            var data = getCQData();
-            var name = ((document.getElementById('cqFrontName') || {}).value || '').trim();
-            var niveau = ((document.getElementById('cqFrontNiveau') || {}).value || '').trim();
-            var longueur = parseFloat((document.getElementById('cqFrontLongueur') || {}).value) || 0;
-            var hauteur = parseFloat((document.getElementById('cqFrontHauteur') || {}).value) || 0;
-            var angle = parseFloat((document.getElementById('cqFrontAngle') || {}).value) || 0;
-            if (!name) { alert('Nom du front requis.'); return; }
-            data.fronts.push({ id: _cqNextId(data.fronts, 'FRT'), name: name, niveau: niveau, longueurM: longueur, hauteurM: hauteur, angle: angle, status: 'EN COURS' });
-            saveCQData(data);
-            renderCarriere();
+            if (!_cqVal('cqFrontName')) { alert('Nom du front requis.'); return; }
+            return _cqSave('front', { name: _cqVal('cqFrontName'), niveau: _cqVal('cqFrontNiveau'), longueurM: _cqNum('cqFrontLongueur'), hauteurM: _cqNum('cqFrontHauteur'), status: 'EN COURS' });
         };
-        window.cqDeleteFront = function (id) {
-            if (!confirm('Supprimer ce front et ses tirs de mine ?')) return;
-            var data = getCQData();
-            data.fronts = data.fronts.filter(function (f) { return f.id !== id; });
-            data.tirs = data.tirs.filter(function (t) { return t.frontId !== id; });
-            saveCQData(data); renderCarriere();
-        };
-        window.cqToggleFrontStatus = function (id) {
-            var data = getCQData();
-            var f = data.fronts.find(function (x) { return x.id === id; });
+        window.cqDeleteFront = function (id) { return _cqDelete(id, 'Supprimer ce front et ses tirs de mine ?'); };
+        window.cqToggleFrontStatus = async function (id) {
+            var f = getCQData().fronts.find(function (x) { return x.id === id; });
             if (!f) return;
-            f.status = f.status === 'TERMINÉ' ? 'EN COURS' : 'TERMINÉ';
-            saveCQData(data); renderCarriere();
+            try {
+                await apiRequest('/quarry/records/' + encodeURIComponent(id) + '/status', 'PUT', { status: f.status === 'TERMINÉ' ? 'EN COURS' : 'TERMINÉ' });
+                await cqSyncFromServer();
+            } catch (e) { alert('Non enregistré : ' + (e.message || e)); }
         };
         window.cqAddTir = function () {
-            var data = getCQData();
-            var fid = (document.getElementById('cqTirFront') || {}).value || '';
-            var date = (document.getElementById('cqTirDate') || {}).value || '';
-            var nbTrous = parseInt((document.getElementById('cqTirTrous') || {}).value, 10) || 0;
-            var espacement = parseFloat((document.getElementById('cqTirEspacement') || {}).value) || 0;
-            var charge = parseFloat((document.getElementById('cqTirCharge') || {}).value) || 0;
-            var explosif = (document.getElementById('cqTirExplosif') || {}).value || '';
-            var volume = parseFloat((document.getElementById('cqTirVolume') || {}).value) || 0;
-            var notes = ((document.getElementById('cqTirNotes') || {}).value || '').trim();
-            if (!fid) { alert('Choisissez un front.'); return; }
-            if (!date) { alert('Date requise.'); return; }
-            if (charge <= 0) { alert('Charge totale requise.'); return; }
-            data.tirs.unshift({ id: _cqNextId(data.tirs, 'TIR'), frontId: fid, date: date, nbTrous: nbTrous, espacementM: espacement, chargeKg: charge, explosifType: explosif, volumeBCM: volume, notes: notes });
-            saveCQData(data); renderCarriere();
+            if (!_cqVal('cqTirFront')) { alert('Choisissez un front.'); return; }
+            if (!_cqVal('cqTirDate')) { alert('Date requise.'); return; }
+            if (_cqNum('cqTirCharge') <= 0) { alert('Charge totale requise.'); return; }
+            return _cqSave('tir', { frontId: _cqVal('cqTirFront'), date: _cqVal('cqTirDate'), nbTrous: _cqNum('cqTirTrous'), espacementM: _cqNum('cqTirEspacement'), chargeKg: _cqNum('cqTirCharge'), explosifType: _cqVal('cqTirExplosif'), volumeBCM: _cqNum('cqTirVolume'), notes: _cqVal('cqTirNotes') });
         };
-        window.cqDeleteTir = function (id) {
-            var data = getCQData();
-            data.tirs = data.tirs.filter(function (t) { return t.id !== id; });
-            saveCQData(data); renderCarriere();
-        };
+        window.cqDeleteTir = function (id) { return _cqDelete(id, 'Supprimer ce tir ?'); };
 
         window._cqTab = window._cqTab || 'extraction';
         window.cqSetTab = function (t) { window._cqTab = t; renderCarriere(); };
 
-        // ── Traitement (concassage) ──
+        // ── Traitement (concassage) : la production entre en stock ──
         window.cqAddConcassage = function () {
-            var data = getCQData();
-            var date = (document.getElementById('cqCDate') || {}).value || '';
-            var engin = ((document.getElementById('cqCEngin') || {}).value || '').trim();
-            var tBrut = parseFloat((document.getElementById('cqCBrut') || {}).value) || 0;
-            var tProd = parseFloat((document.getElementById('cqCProd') || {}).value) || 0;
-            var grade = (document.getElementById('cqCGrade') || {}).value || '';
-            var notes = ((document.getElementById('cqCNotes') || {}).value || '').trim();
-            if (!date) { alert('Date requise.'); return; }
-            if (tBrut <= 0) { alert('Tonnage brut traité requis.'); return; }
-            data.concassages.unshift({ id: _cqNextId(data.concassages, 'CNC'), date: date, engin: engin, tonneBrut: tBrut, tonneProduite: tProd, grade: grade, notes: notes });
-            saveCQData(data); renderCarriere();
+            var pick = _cqPick('cqCGrade');
+            if (!_cqVal('cqCDate')) { alert('Date requise.'); return; }
+            if (_cqNum('cqCBrut') <= 0) { alert('Tonnage brut traité requis.'); return; }
+            if (_cqNum('cqCProd') > 0 && !pick.grade) { alert('Choisissez le grade produit : il alimente le stock.'); return; }
+            return _cqSave('concassage', { date: _cqVal('cqCDate'), engin: _cqVal('cqCEngin'), tonneBrut: _cqNum('cqCBrut'), tonneProduite: _cqNum('cqCProd'), grade: pick.grade, stockId: pick.stockId, notes: _cqVal('cqCNotes') });
         };
-        window.cqDeleteConcassage = function (id) {
-            var data = getCQData();
-            data.concassages = data.concassages.filter(function (c) { return c.id !== id; });
-            saveCQData(data); renderCarriere();
-        };
+        window.cqDeleteConcassage = function (id) { return _cqDelete(id, 'Supprimer cette session de concassage ? Le stock sera recalculé.'); };
 
         // ── Stocks granulats ──
         window.cqAddStock = function () {
-            var data = getCQData();
-            var grade = (document.getElementById('cqSGrade') || {}).value || '';
-            var desig = ((document.getElementById('cqSDesig') || {}).value || '').trim();
-            var qte = parseFloat((document.getElementById('cqSQte') || {}).value) || 0;
-            var notes = ((document.getElementById('cqSNotes') || {}).value || '').trim();
-            if (!grade) { alert('Grade requis.'); return; }
-            var existing = data.stocks.find(function (s) { return s.grade === grade && s.designation === desig; });
-            if (existing) { alert('Ce grade existe déjà dans les stocks.'); return; }
-            data.stocks.push({ id: _cqNextId(data.stocks, 'STK'), grade: grade, designation: desig, qteDisponible: qte, notes: notes });
-            saveCQData(data); renderCarriere();
+            if (!_cqVal('cqSGrade')) { alert('Grade requis.'); return; }
+            return _cqSave('stock', { grade: _cqVal('cqSGrade'), designation: _cqVal('cqSDesig'), qteInitiale: _cqNum('cqSQte'), notes: _cqVal('cqSNotes') });
         };
-        window.cqAjusterStock = function (id, delta) {
-            var data = getCQData();
-            var s = data.stocks.find(function (x) { return x.id === id; });
+        window.cqAjusterStock = async function (id, sens) {
+            var s = getCQData().stocks.find(function (x) { return x.id === id; });
+            var val = _cqNum('cqSAjust_' + id);
             if (!s) return;
-            var input = document.getElementById('cqSAjust_' + id);
-            var val = input ? parseFloat(input.value) || 0 : 0;
             if (val <= 0) { alert('Quantité > 0 requise.'); return; }
-            s.qteDisponible = Math.max(0, (s.qteDisponible || 0) + (delta > 0 ? val : -val));
-            saveCQData(data); renderCarriere();
+            // L'ajustement va sur le site du stock, même si « Tous les sites » est affiché.
+            var prev = currentSiteId;
+            if (s.siteId) currentSiteId = s.siteId;
+            var p;
+            try { p = _cqSave('mouvement', { date: getLocalDateStrCq(), stockId: id, delta: sens > 0 ? val : -val }); } finally { currentSiteId = prev; }
+            return p;
         };
-        window.cqDeleteStock = function (id) {
-            if (!confirm('Supprimer ce stock ?')) return;
-            var data = getCQData();
-            data.stocks = data.stocks.filter(function (s) { return s.id !== id; });
-            saveCQData(data); renderCarriere();
+        window.cqDeleteStock = function (id) { return _cqDelete(id, 'Supprimer ce stock ?'); };
+        window.cqAssignSite = async function () {
+            var id = _cqVal('cqLegacySite'), s = _cqSites().find(function (x) { return String(x.id) === id; });
+            if (!s) { alert('Choisissez un site.'); return; }
+            if (!confirm('Rattacher toutes les anciennes saisies sans site à : ' + s.name + ' ?')) return;
+            try { await apiRequest('/quarry/assign-site', 'POST', { siteId: s.id }); await cqSyncFromServer(); }
+            catch (e) { alert('Non enregistré : ' + (e.message || e)); }
         };
+        function getLocalDateStrCq() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
-        // ── Pesée / Bascule ──
+        // ── Pesée / Bascule : la sortie diminue le stock, le retour l'augmente ──
         window.cqAddPesee = function () {
-            var data = getCQData();
-            var date     = (document.getElementById('cqPDate')   || {}).value || '';
-            var heure    = ((document.getElementById('cqPHeure')  || {}).value || '').trim();
-            var type     = (document.getElementById('cqPType')   || {}).value || 'sortie';
-            var grade    = (document.getElementById('cqPGrade')  || {}).value || '';
-            var client   = ((document.getElementById('cqPClient') || {}).value || '').trim();
-            var numBL    = ((document.getElementById('cqPBL')     || {}).value || '').trim();
-            var poidsBrut = parseFloat((document.getElementById('cqPBrut') || {}).value) || 0;
-            var tare      = parseFloat((document.getElementById('cqPTare') || {}).value) || 0;
-            var prixUnit  = parseFloat((document.getElementById('cqPPrix') || {}).value) || 0;
-            var notes    = ((document.getElementById('cqPNotes')  || {}).value || '').trim();
-            if (!date)       { alert('Date requise.'); return; }
-            if (poidsBrut <= 0) { alert('Poids brut requis (> 0).'); return; }
-            if (tare < 0 || tare >= poidsBrut) { alert('La tare doit être ≥ 0 et inférieure au poids brut.'); return; }
-            data.pesees.unshift({ id: _cqNextId(data.pesees, 'PES'), date: date, heure: heure, type: type, grade: grade, client: client, numBL: numBL, poidsBrut: poidsBrut, tare: tare, prixUnitaire: prixUnit, notes: notes });
-            saveCQData(data); renderCarriere();
+            var pick = _cqPick('cqPGrade'), brut = _cqNum('cqPBrut'), tare = _cqNum('cqPTare');
+            if (!_cqVal('cqPDate')) { alert('Date requise.'); return; }
+            if (brut <= 0) { alert('Poids brut requis (> 0).'); return; }
+            if (tare < 0 || tare >= brut) { alert('La tare doit être ≥ 0 et inférieure au poids brut.'); return; }
+            if (!pick.grade) { alert('Choisissez le grade : la pesée modifie le stock.'); return; }
+            return _cqSave('pesee', { date: _cqVal('cqPDate'), heure: _cqVal('cqPHeure'), type: _cqVal('cqPType') || 'sortie', grade: pick.grade, stockId: pick.stockId, client: _cqVal('cqPClient'), numBL: _cqVal('cqPBL'), poidsBrut: brut, tare: tare, prixUnitaire: _cqNum('cqPPrix'), notes: _cqVal('cqPNotes') });
         };
-        window.cqDeletePesee = function (id) {
-            if (!confirm('Supprimer cette pesée ?')) return;
-            var data = getCQData();
-            data.pesees = data.pesees.filter(function (p) { return p.id !== id; });
-            saveCQData(data); renderCarriere();
-        };
+        window.cqDeletePesee = function (id) { return _cqDelete(id, 'Supprimer cette pesée ? Le stock sera recalculé.'); };
 
         function renderCarriere() {
             var el = document.getElementById('carriereContent');
             if (!el) return;
+            if (_cq.ent !== _cqEnt() || !_cq.data) {
+                el.innerHTML = '<div class="ged-content-panel rounded-xl p-8 text-center text-sm text-slate-400">' + (_cq.ent === _cqEnt() && _cq.error
+                    ? '<p style="color:#DC3545" class="font-bold">Données de la carrière indisponibles</p><p class="mt-1">' + escapeHtml(_cq.error) + '</p><button type="button" onclick="cqSyncFromServer()" class="mt-3 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg font-semibold">Réessayer</button>'
+                    : 'Chargement des données…') + '</div>';
+                return;
+            }
             var data = getCQData();
-            var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+            var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
             var kpi = function (l, v, c) { return '<div class="ged-content-panel rounded-xl px-5 py-4"><p class="text-[10px] uppercase tracking-widest font-semibold mb-1" style="color:#64748B">' + l + '</p><p class="text-2xl font-black font-mono" style="color:' + (c || 'var(--ged-black)') + '">' + v + '</p></div>'; };
             var grades = ['0/4', '4/10', '10/20', '20/40', '40/80', 'Tout-venant', 'Autre'];
-            var today = new Date().toISOString().slice(0, 10);
+            var today = getLocalDateStrCq();
+            var site = _cqSite();
+            var siteName = function (id) { var s = (sites || []).find(function (x) { return x.id == id; }); return s ? s.name : ''; };
+            // Repère de site (si « Tous les sites »), saisie en attente d'envoi.
+            var tag = function (x) {
+                return (!currentSiteId && x.siteId && _cqSites().length > 1 ? ' <span class="text-[10px] text-slate-500">' + esc(siteName(x.siteId)) + '</span>' : '') +
+                    (x.pending ? ' <span class="text-[10px] font-bold" style="color:#FF9A4D">⏳ en attente d’envoi</span>' : '');
+            };
+            var here = function (x) { return (x.siteId || null) == site; };
+            // Destination / origine du stock : stocks du site, puis grades pas encore en stock.
+            var stockOptions = function () {
+                var st = data.stocks.filter(here), used = {};
+                return '<option value="">—</option>' + st.map(function (s) {
+                    used[s.grade] = true;
+                    return '<option value="s:' + esc(s.id) + '">' + esc(s.grade + (s.designation ? ' · ' + s.designation : '')) + ' (' + fmt(parseFloat(s.qteDisponible) || 0) + ' t)</option>';
+                }).join('') + grades.filter(function (g) { return !used[g]; }).map(function (g) { return '<option value="g:' + g + '">' + g + '</option>'; }).join('');
+            };
             var tab = window._cqTab || 'extraction';
             var fmt = function (n) { return Number(n).toLocaleString('fr-FR'); };
 
@@ -10411,8 +10490,8 @@
             } else if (tab === 'stocks') {
                 var totDispo = data.stocks.reduce(function (s, x) { return s + (parseFloat(x.qteDisponible) || 0); }, 0);
                 kpiRow = kpi('Grades enregistrés', data.stocks.length || '—', '') +
-                    kpi('Stock total disponible', totDispo > 0 ? totDispo.toFixed(0) + ' t' : '—', '#28A745') +
-                    kpi('Stocks à zéro', data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) === 0; }).length || '—', '#DC3545') +
+                    kpi('Stock total disponible', totDispo !== 0 ? totDispo.toFixed(0) + ' t' : '—', totDispo < 0 ? '#DC3545' : '#28A745') +
+                    kpi('Stocks à zéro', data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) <= 0; }).length || '—', '#DC3545') +
                     kpi('', '', '');
             } else if (tab === 'pesee') {
                 var peseesSortie = data.pesees.filter(function (p) { return p.type === 'sortie'; });
@@ -10465,7 +10544,7 @@
                     ? '<span style="background:rgba(40,167,69,.15);color:#28A745;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">Terminé</span>'
                     : '<span style="background:rgba(245,184,0,.15);color:#B45309;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">En cours</span>';
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
-                    '<td class="px-3 py-3"><div class="font-bold" style="color:var(--ged-yellow)">' + esc(f.name) + '</div>' +
+                    '<td class="px-3 py-3"><div class="font-bold" style="color:var(--ged-yellow)">' + esc(f.name) + tag(f) + '</div>' +
                     '<div class="text-[11px] text-slate-500">Niveau ' + esc(f.niveau || '—') + ' · ' + (f.longueurM || '—') + ' m · h=' + (f.hauteurM || '—') + ' m</div></td>' +
                     '<td class="px-3 py-3 text-center">' + pill + '</td>' +
                     '<td class="px-3 py-3 text-right font-mono text-sm">' + (volFront > 0 ? volFront.toFixed(0) + ' m³' : '—') + '</td>' +
@@ -10478,12 +10557,13 @@
             var frontTable = data.fronts.length
                 ? '<div class="ged-content-panel rounded-xl overflow-hidden mb-5"><div class="px-5 py-3 border-b border-slate-700"><h3 class="font-bold text-sm" style="color:var(--ged-black)">Fronts &amp; gradins</h3></div><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="font-size:11px;text-transform:uppercase;color:#64748B;background:rgba(0,0,0,0.15)"><th class="px-3 py-2 text-left">Front / Gradin</th><th class="px-3 py-2 text-center">Statut</th><th class="px-3 py-2 text-right">Volume BCM</th><th class="px-3 py-2 text-right">Tirs</th><th class="px-3 py-2"></th></tr></thead><tbody>' + frontRows + '</tbody></table></div></div>'
                 : '<div class="ged-content-panel rounded-xl p-8 text-center mb-5"><p style="font-size:40px">⛰️</p><p class="font-bold mt-2" style="color:var(--ged-black)">Aucun front enregistré</p><p class="text-sm text-slate-500 mt-1">Ajoutez un front ci-dessus pour commencer le suivi des tirs.</p></div>';
-            var tirForm = data.fronts.length
+            var frontsHere = data.fronts.filter(here);
+            var tirForm = frontsHere.length
                 ? '<div class="ged-content-panel rounded-xl p-5 mb-5">' +
                   '<h3 class="font-bold text-sm mb-3" style="color:var(--ged-black)">💥 Enregistrer un tir de mine</h3>' +
                   '<div class="grid grid-cols-2 md:grid-cols-6 gap-3">' +
                   '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Front *</label><select id="cqTirFront" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
-                  data.fronts.map(function (f) { return '<option value="' + f.id + '">' + esc(f.name) + '</option>'; }).join('') + '</select></div>' +
+                  frontsHere.map(function (f) { return '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>'; }).join('') + '</select></div>' +
                   '<div><label class="block text-xs text-slate-500 mb-1">Date *</label><input id="cqTirDate" type="date" value="' + today + '" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                   '<div><label class="block text-xs text-slate-500 mb-1">Nb trous</label><input id="cqTirTrous" type="number" min="0" step="1" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                   '<div><label class="block text-xs text-slate-500 mb-1">Espacement (m)</label><input id="cqTirEspacement" type="number" min="0" step="0.1" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
@@ -10497,7 +10577,7 @@
             var tirRows = (data.tirs || []).slice(0, 30).map(function (t) {
                 var fr = data.fronts.find(function (x) { return x.id === t.frontId; });
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
-                    '<td class="px-3 py-2 text-slate-300">' + esc(t.date) + '</td>' +
+                    '<td class="px-3 py-2 text-slate-300">' + esc(t.date) + tag(t) + '</td>' +
                     '<td class="px-3 py-2 text-slate-300">' + esc(fr ? fr.name : t.frontId) + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono">' + (t.nbTrous || '—') + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono">' + (t.chargeKg ? t.chargeKg.toFixed(0) + ' kg' : '—') + '</td>' +
@@ -10521,14 +10601,14 @@
                 '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Engin / concasseur</label><input id="cqCEngin" placeholder="Ex. Metso C120" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Tonnage brut (t) *</label><input id="cqCBrut" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Granulats produits (t)</label><input id="cqCProd" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
-                '<div><label class="block text-xs text-slate-500 mb-1">Grade produit</label><select id="cqCGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
-                ['', ...grades].map(function (g) { return '<option value="' + g + '">' + (g || '—') + '</option>'; }).join('') + '</select></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Grade produit → stock</label><select id="cqCGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
+                stockOptions() + '</select></div>' +
                 '<div class="col-span-2 md:col-span-6"><label class="block text-xs text-slate-500 mb-1">Notes</label><input id="cqCNotes" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '</div><button onclick="cqAddConcassage()" class="mt-3 bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded-lg font-semibold text-sm">Enregistrer</button></div>';
             var cRows = (data.concassages || []).slice(0, 30).map(function (c) {
                 var rend = c.tonneBrut > 0 ? (c.tonneProduite / c.tonneBrut * 100).toFixed(1) : null;
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
-                    '<td class="px-3 py-2 text-slate-300">' + esc(c.date) + '</td>' +
+                    '<td class="px-3 py-2 text-slate-300">' + esc(c.date) + tag(c) + '</td>' +
                     '<td class="px-3 py-2 text-slate-300">' + esc(c.engin || '—') + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono">' + (c.tonneBrut ? c.tonneBrut.toFixed(0) + ' t' : '—') + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono">' + (c.tonneProduite ? c.tonneProduite.toFixed(0) + ' t' : '—') + '</td>' +
@@ -10554,17 +10634,27 @@
                 '<div><label class="block text-xs text-slate-500 mb-1">Stock initial (t)</label><input id="cqSQte" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Notes</label><input id="cqSNotes" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '</div><button onclick="cqAddStock()" class="mt-3 bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded-lg font-semibold text-sm">Ajouter</button></div>';
+            var stockDetail = function (s) {
+                var t = { c: 0, v: 0, r: 0, a: 0 };
+                data.concassages.forEach(function (x) { if (x.stockId === s.id) t.c += _cqEffect('concassage', x); });
+                data.pesees.forEach(function (x) { if (x.stockId === s.id) { var e = _cqEffect('pesee', x); if (e > 0) t.r += e; else t.v += e; } });
+                data.mouvements.forEach(function (x) { if (x.stockId === s.id) t.a += _cqEffect('mouvement', x); });
+                var n = function (l, v) { return '<span>' + l + ' ' + (v > 0 ? '+' : '') + fmt(Math.round(v * 100) / 100) + ' t</span>'; };
+                return ['<span>Initial ' + fmt(parseFloat(s.qteInitiale) || 0) + ' t</span>', t.c ? n('Concassage', t.c) : '', t.v ? n('Ventes', t.v) : '', t.r ? n('Retours', t.r) : '', t.a ? n('Ajustements', t.a) : ''].filter(Boolean).join(' · ');
+            };
             var sCards = data.stocks.map(function (s) {
                 var qte = parseFloat(s.qteDisponible) || 0;
-                var qteColor = qte === 0 ? '#DC3545' : qte < 50 ? '#F5B800' : '#28A745';
+                var qteColor = qte <= 0 ? '#DC3545' : qte < 50 ? '#F5B800' : '#28A745';
                 return '<div class="ged-content-panel rounded-xl p-5">' +
                     '<div class="flex justify-between items-start mb-3">' +
-                    '<div><p class="font-bold text-sm" style="color:var(--ged-yellow)">' + esc(s.grade) + '</p>' +
+                    '<div><p class="font-bold text-sm" style="color:var(--ged-yellow)">' + esc(s.grade) + tag(s) + '</p>' +
                     (s.designation ? '<p class="text-xs text-slate-400">' + esc(s.designation) + '</p>' : '') +
                     (s.notes ? '<p class="text-xs text-slate-500 mt-1">' + esc(s.notes) + '</p>' : '') + '</div>' +
                     '<button onclick="cqDeleteStock(\'' + s.id + '\')" class="text-red-400 hover:text-red-300 text-xs">Supprimer</button>' +
                     '</div>' +
                     '<p class="text-3xl font-black font-mono mb-3" style="color:' + qteColor + '">' + qte.toFixed(1) + ' <span class="text-base font-normal text-slate-400">t</span></p>' +
+                    (qte < 0 ? '<p class="text-xs font-bold mb-2" style="color:#DC3545">Stock négatif : production ou stock initial à vérifier.</p>' : '') +
+                    '<p class="text-[11px] text-slate-500 mb-3">' + stockDetail(s) + '</p>' +
                     '<div class="flex gap-2 items-center">' +
                     '<input id="cqSAjust_' + s.id + '" type="number" min="0.5" step="0.5" placeholder="Qté (t)" class="w-24 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
                     '<button onclick="cqAjusterStock(\'' + s.id + '\', 1)" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-bold">+ Entrée</button>' +
@@ -10584,8 +10674,8 @@
                 '<div><label class="block text-xs text-slate-500 mb-1">Date *</label><input id="cqPDate" type="date" value="' + today + '" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Heure</label><input id="cqPHeure" type="time" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Type</label><select id="cqPType" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"><option value="sortie">Sortie (vente)</option><option value="entree">Entrée (retour)</option></select></div>' +
-                '<div><label class="block text-xs text-slate-500 mb-1">Grade</label><select id="cqPGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
-                ['', ...grades].map(function (g) { return '<option value="' + g + '">' + (g || '—') + '</option>'; }).join('') + '</select></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Grade / stock *</label><select id="cqPGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
+                stockOptions() + '</select></div>' +
                 '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Client</label><input id="cqPClient" placeholder="Nom du client / transporteur" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">N° Bon de livraison</label><input id="cqPBL" placeholder="Ex. BL-2026-001" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Poids brut (t) *</label><input id="cqPBrut" type="number" min="0.1" step="0.01" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
@@ -10595,7 +10685,7 @@
                 '</div>' +
                 '<div class="flex items-center gap-4 mt-3">' +
                 '<button onclick="cqAddPesee()" class="bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded-lg font-semibold text-sm">Enregistrer la pesée</button>' +
-                '<p class="text-xs text-slate-500">⚠️ Pensez à ajuster le stock correspondant via l\'onglet <strong>Stocks</strong>.</p>' +
+                '<p class="text-xs text-slate-500">Le stock est mis à jour automatiquement : la sortie le diminue, le retour l\'augmente.</p>' +
                 '</div></div>';
             var pRows = (data.pesees || []).slice(0, 50).map(function (p) {
                 var net = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0);
@@ -10604,7 +10694,7 @@
                     ? '<span style="background:rgba(220,53,69,.12);color:#DC3545;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700">Sortie</span>'
                     : '<span style="background:rgba(40,167,69,.12);color:#28A745;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700">Entrée</span>';
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
-                    '<td class="px-3 py-2 text-slate-300 whitespace-nowrap">' + esc(p.date) + (p.heure ? ' ' + esc(p.heure) : '') + '</td>' +
+                    '<td class="px-3 py-2 text-slate-300 whitespace-nowrap">' + esc(p.date) + (p.heure ? ' ' + esc(p.heure) : '') + tag(p) + '</td>' +
                     '<td class="px-3 py-2 text-center">' + typePill + '</td>' +
                     '<td class="px-3 py-2 text-center"><span style="background:rgba(99,102,241,.12);color:#818CF8;padding:2px 6px;border-radius:6px;font-size:11px">' + esc(p.grade || '—') + '</span></td>' +
                     '<td class="px-3 py-2 text-slate-300">' + esc(p.client || '—') + '</td>' +
@@ -10633,7 +10723,7 @@
             var sortiesPilot = data.pesees.filter(function (p) { return p.type === 'sortie'; });
             var totLivrePilot = sortiesPilot.reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
             var totRecettePilot = sortiesPilot.reduce(function (s, p) { var pn = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0); return s + pn * (parseFloat(p.prixUnitaire) || 0); }, 0);
-            var stocksZero = data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) === 0; });
+            var stocksZero = data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) <= 0; });
             var ecartProdVente = totProdPilot > 0 && totLivrePilot > 0 ? totProdPilot - totLivrePilot : null;
             var pilKpis =
                 '<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">' +
@@ -10663,13 +10753,13 @@
             var byGradeRows = gradesAll.map(function (g) {
                 var prodG = data.concassages.filter(function (c) { return c.grade === g; }).reduce(function (s, c) { return s + (parseFloat(c.tonneProduite) || 0); }, 0);
                 var livrG = data.pesees.filter(function (p) { return p.type === 'sortie' && p.grade === g; }).reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-                var stk = (data.stocks.find(function (s) { return s.grade === g; }) || {}).qteDisponible || 0;
+                var stk = data.stocks.filter(function (s) { return s.grade === g; }).reduce(function (t, s) { return t + (parseFloat(s.qteDisponible) || 0); }, 0);
                 var ecG = prodG > 0 ? prodG - livrG : null;
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
                     '<td class="px-3 py-2"><span style="background:rgba(99,102,241,.12);color:#818CF8;padding:2px 8px;border-radius:6px;font-size:12px">' + esc(g) + '</span></td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm">' + (prodG > 0 ? prodG.toFixed(1) + ' t' : '—') + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm">' + (livrG > 0 ? livrG.toFixed(1) + ' t' : '—') + '</td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm" style="color:' + (parseFloat(stk) > 0 ? '#28A745' : '#DC3545') + '">' + (parseFloat(stk) > 0 ? parseFloat(stk).toFixed(1) + ' t' : '0 t') + '</td>' +
+                    '<td class="px-3 py-2 text-right font-mono text-sm" style="color:' + (parseFloat(stk) > 0 ? '#28A745' : '#DC3545') + '">' + parseFloat(stk).toFixed(1) + ' t' + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm" style="color:' + (ecG !== null ? (ecG < 0 ? '#DC3545' : '#28A745') : '#94A3B8') + '">' + (ecG !== null ? (ecG >= 0 ? '+' : '') + ecG.toFixed(1) + ' t' : '—') + '</td>' +
                     '</tr>';
             }).join('');
@@ -10683,7 +10773,15 @@
             var tabBar = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">' + tabBtn('extraction', '⛰️ Extraction') + tabBtn('traitement', '🪨 Traitement') + tabBtn('stocks', '📦 Stocks') + tabBtn('pesee', '⚖️ Pesée / BL') + tabBtn('pilotage', '📊 Pilotage') + '</div>';
             var content = tab === 'traitement' ? traitementTab : (tab === 'stocks' ? stocksTab : (tab === 'pesee' ? peseeTab : (tab === 'pilotage' ? pilotageTab : extractionTab)));
 
-            el.innerHTML = tabBar +
+            var legacy = CQ_LISTS.reduce(function (n, k) { return n + data[k].filter(function (x) { return !x.siteId && !x.pending; }).length; }, 0);
+            var canManage = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'platform_owner'].indexOf((currentUser || {}).role) >= 0;
+            var warn = function (inner) { return '<div style="background:rgba(245,184,0,.08);border:1px solid rgba(245,184,0,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:13px" class="text-slate-300">' + inner + '</div>'; };
+            var notices = (_cq.error ? warn('⚠️ <span>Dernières données reçues affichées :</span> ' + esc(_cq.error)) : '') +
+                (_cqNeedsSite() && tab !== 'pilotage' ? warn('📍 <span>Choisissez un site en haut de la page pour enregistrer.</span>') : '') +
+                (legacy && canManage && _cqSites().length ? warn('<div class="flex flex-wrap items-center gap-2"><span>' + legacy + ' ancienne(s) saisie(s) sans site.</span><select id="cqLegacySite" class="bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
+                    _cqSites().map(function (s) { return '<option value="' + s.id + '"' + (s.id == currentSiteId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
+                    '</select><button type="button" onclick="cqAssignSite()" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1 rounded font-semibold">Rattacher à ce site</button></div>') : '');
+            el.innerHTML = notices + tabBar +
                 (tab !== 'pilotage' ? '<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">' + kpiRow + '</div>' : '') +
                 content +
                 '<p class="text-xs text-slate-500 mt-3">Module Carrière — données enregistrées sur le serveur (accessibles sur tous vos appareils).</p>';

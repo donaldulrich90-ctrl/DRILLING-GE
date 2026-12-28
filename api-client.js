@@ -28,12 +28,15 @@ function getApiBaseUrl() {
 // Saisies gardées sur l'appareil sans réseau, puis renvoyées dans l'ordre :
 //   - POST /daily-data (saisie journalière d'un poste) : le serveur l'enregistre
 //     par (foreuse, date, poste) → renvoyer la même saisie ne crée jamais de doublon ;
+//   - POST /quarry/records (carrière) : une saisie = un identifiant créé par l'appareil,
+//     donc renvoyer la même ne crée jamais de doublon ;
 //   - PUT /module-state/<clé> (souterrain, HSE…) : seule la dernière version est envoyée.
 // Les autres actions (validation, facturation, comptes…) demandent le réseau.
 const GEOffline = (function () {
     const DB = 'ged-offline';
     const QUEUEABLE = [
         { re: /^\/daily-data$/, method: 'POST' },
+        { re: /^\/quarry\/records$/, method: 'POST' },
         { re: /^\/module-state\/[^/]+$/, method: 'PUT' }
     ];
     let sending = false;
@@ -65,6 +68,7 @@ const GEOffline = (function () {
             const shift = (data.data && data.data.shift) || data.shift || '';
             return 'daily|' + entId + '|' + data.machineId + '|' + data.date + '|' + shift;
         }
+        if (endpoint === '/quarry/records' && data) return 'quarry|' + entId + '|' + data.uid;
         return endpoint + '|' + entId;
     }
     let suspended = 0;
@@ -82,6 +86,9 @@ const GEOffline = (function () {
         try { return norm(typeof a === 'string' ? JSON.parse(a) : a) === norm(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { return false; }
     }
     async function enqueue(endpoint, method, data, entId) {
+        // Carrière : le camion est déjà parti ou la production déjà faite. La saisie ne doit pas
+        // être refusée au retour du réseau ; un stock négatif reste visible en rouge.
+        if (endpoint === '/quarry/records') data = Object.assign({}, data, { force: true });
         const key = groupKey(endpoint, data, entId);
         const items = await all();
         const me = user();
@@ -108,6 +115,11 @@ const GEOffline = (function () {
     function stamp(iso) { try { return new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
     function label(x) {
         if (x.endpoint === '/daily-data' && x.data) return 'Saisie ' + (x.data.date || '') + ' · ' + ((x.data.data && x.data.data.shift) || '') + ' · foreuse ' + (x.data.machineId || '');
+        if (x.endpoint === '/quarry/records' && x.data) {
+            const k = { front: 'front', tir: 'tir', concassage: 'concassage', stock: 'stock', pesee: 'pesée', mouvement: 'ajustement de stock' }[x.data.kind] || x.data.kind;
+            const d = x.data.data || {};
+            return 'Carrière · ' + k + ' ' + (d.date || d.name || d.grade || '');
+        }
         return 'Module ' + decodeURIComponent(x.endpoint.replace('/module-state/', ''));
     }
     async function render() {
@@ -210,6 +222,7 @@ const GEOffline = (function () {
         }
         if (sent) {
             cachedSeen = null;
+            try { window.dispatchEvent(new Event('ged-queue-sent')); } catch (e) {}
             await render();
             if (bar) {
                 bar.innerHTML = '✓ ' + sent + ' saisie(s) envoyée(s) au serveur. <a href="#" id="ged-q-reload" style="color:#FFCE61">Actualiser les données</a>';
@@ -233,7 +246,8 @@ const GEOffline = (function () {
             navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
         }
     }
-    return { canQueue, withoutQueue, enqueue, noteResponse, flush, render, pending: async () => (await all()).filter((x) => x.user === user()).length, clearApiCache };
+    return { canQueue, withoutQueue, enqueue, noteResponse, flush, render, pending: async () => (await all()).filter((x) => x.user === user()).length,
+        pendingItems: async (endpoint, entId) => (await all()).filter((x) => x.user === user() && x.endpoint === endpoint && x.entId === (entId == null ? '' : String(entId))), clearApiCache };
 })();
 
 // Contexte entreprise (multi-tenant) - utilisé par l'administrateur général
@@ -1027,6 +1041,7 @@ if (typeof window !== 'undefined') {
         DrillMonthBilling: DrillMonthBillingAPI,
         MiningMonthClosure: MiningMonthClosureAPI,
         ModuleState: ModuleStateAPI,
+        Offline: GEOffline,
         Inventory: InventoryAPI,
         DailyData: DailyDataAPI,
         DrillingPlan: DrillingPlanAPI,
