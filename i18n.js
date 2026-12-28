@@ -2861,7 +2861,10 @@
             }).join('');
             index.patterns.push({ re: new RegExp('^' + re + '$'), tr: tr, len: fr.replace(/\{[n*]\}/g, '').length, short: fr.replace(/\{[n*]\}|[^\p{L}]/gu, '').length < 12 });
         });
-        Object.keys(index.exact).forEach(function (k) { index.lower[k.toLowerCase()] = index.exact[k]; });
+        Object.keys(index.exact).forEach(function (k) {
+            // « mars » est un mois ; « Mars », « Mai » peuvent être des noms.
+            if (k === 'mars' || k === 'mai' || k === 'juin') return;
+            index.lower[k.toLowerCase()] = index.exact[k]; });
         index.patterns.sort(function (a, b) { return b.len - a.len; });
     }
 
@@ -2922,7 +2925,12 @@
                 if (all) return all.join(locale === 'zh' ? '' : ' ');
             }
         }
-        if (depth > 2) return null;
+        if (depth > 4) return null;
+        // Si chaque segment de « A · B · C » est connu, les traduire un par un.
+        if (s.indexOf(' · ') > 0) {
+            var each = s.split(' · ').map(function (x) { return /\p{L}/u.test(x) ? core(x, el, depth + 1) : x; });
+            if (each.every(function (x) { return x != null; })) return each.join(' · ');
+        }
         for (var i = 0; i < index.patterns.length; i++) {
             var p = index.patterns[i], g = p.re.exec(s), pre = '', suf = '';
             if (!g && m && m[1]) { g = p.re.exec(m[2] + m[3]); pre = m[1]; }
@@ -2935,10 +2943,31 @@
                 // Motif court (« Fiche {*} ») + phrase française inconnue : on
                 // laisse la phrase entière plutôt que de mélanger deux langues.
                 if (tv == null && /[.!?]\s+\p{Lu}\p{Ll}/u.test(v)) mixed = true;
+                // Suite de phrase (« Rapport {*} » + « de forage ») : motif inadapté.
+                if (/^\s*(?:(?:de|du|des|à|au|aux|non|et|sur|par|pour|en)\s|d')/u.test(tv == null ? v : tv)) mixed = true;
+                if (tv == null && /(?:^|\s)[·—]\s*\p{Ll}\p{L}+\s/u.test(v)) mixed = true;
                 if (tv == null && p.short && /\p{L}\s+\p{L}+\s+\p{L}+\s+\p{L}/u.test(v)) mixed = true;
                 return tv || v;
             }) + suf;
             if (!mixed) return res;
+        }
+        // Libellés composés (« A · B — C ») : chaque segment est traduit ; un
+        // segment inconnu (nom, code) reste tel quel, une phrase inconnue bloque.
+        var sep = [' · ', ' — ', ' • ', ' | ', ' ; '].filter(function (x) { return s.indexOf(x) > 0; })[0];
+        if (sep) {
+            var hit = false, blocked = false;
+            var segs = s.split(sep).map(function (x) {
+                var v = core(x, el, depth + 1);
+                if (v != null) { hit = true; return v; }
+                if (/\p{Ll}\s+\p{L}+\s+\p{L}+\s+\p{Ll}/u.test(x)) blocked = true;
+                return x;
+            });
+            if (hit && !blocked) return segs.join(sep);
+        }
+        // Point final ajouté par le programme à un libellé connu.
+        if (/[^.]\.$/.test(s)) {
+            r = core(s.slice(0, -1), el, depth + 1);
+            if (r != null) return r + (locale === 'zh' ? '。' : locale === 'hi' ? '।' : '.');
         }
         return null;
     }
@@ -3018,7 +3047,37 @@
         observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     }
 
+    // Textes dessinés dans les graphiques (Chart.js) : légendes, axes, infobulles.
+    function patchCanvas(win) {
+        var P = win && win.CanvasRenderingContext2D && win.CanvasRenderingContext2D.prototype;
+        if (!P || P.__i18n) return;
+        P.__i18n = true;
+        ['fillText', 'strokeText', 'measureText'].forEach(function (f) {
+            var native = P[f];
+            P[f] = function (txt) {
+                if (locale === 'fr' || typeof txt !== 'string') return native.apply(this, arguments);
+                var a = Array.prototype.slice.call(arguments);
+                a[0] = translateText(txt);
+                return native.apply(this, a);
+            };
+        });
+    }
+
+    // Document complet (rapport, facture…) dans la langue courante. La fenêtre
+    // ouverte dessine ses propres graphiques : elle reprend le moteur de l'appli.
+    function translateHtml(html) {
+        if (locale === 'fr' || typeof DOMParser === 'undefined') return html;
+        var doc = new DOMParser().parseFromString(String(html), 'text/html');
+        walk(doc.documentElement);
+        doc.documentElement.lang = locale;
+        var s = doc.createElement('script');
+        s.textContent = 'try{var o=window.opener||window.parent;if(o&&o!==window)o.ForageI18n.patchCanvas(window)}catch(e){}';
+        doc.head.insertBefore(s, doc.head.firstChild);
+        return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+    }
+
     if (typeof document !== 'undefined' && document.addEventListener) {
+        patchCanvas(window);
         ['alert', 'confirm', 'prompt'].forEach(function (f) {
             var native = window[f];
             if (typeof native !== 'function') return;
@@ -3040,6 +3099,8 @@
 
     window.ForageI18n = {
         t: t,
+        translateHtml: translateHtml,
+        patchCanvas: patchCanvas,
         getLocale: getLocale,
         setLocale: setLocale,
         applyDom: applyDom,
