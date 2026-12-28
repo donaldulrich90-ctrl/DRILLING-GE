@@ -2027,8 +2027,8 @@
         <!-- ═══ VUE SANTÉ & SÉCURITÉ AU TRAVAIL (HSE) ══════════════════ -->
         <div id="mainView-hse" class="main-view hidden">
             <div class="mb-6 pb-4 border-b border-slate-700">
-                <h2 class="text-2xl font-extrabold tracking-tight" style="color:var(--ged-yellow)">🦺 Santé &amp; Sécurité au Travail</h2>
-                <p class="text-slate-400 text-sm mt-1">Incidents · EPI · Formations HSE · Permis de travail · Prestart (pré-démarrage des engins)</p>
+                <h2 class="text-2xl font-extrabold tracking-tight" style="color:var(--ged-yellow)" data-i18n="w4.main_title">🦺 Santé &amp; Sécurité au Travail</h2>
+                <p class="text-slate-400 text-sm mt-1" data-i18n="w4.main_subtitle">Incidents · EPI · Formations HSE · Permis de travail · Prestart (pré-démarrage des engins)</p>
             </div>
             <div id="hseContent"></div>
         </div>
@@ -3570,7 +3570,7 @@
                         <div class="bg-slate-700 p-4 rounded-lg space-y-4">
                             <p class="text-[11px] font-bold tracking-wider text-slate-400 uppercase mt-1">Opérations</p>
                             <div class="space-y-2 pl-1">
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictDashboard" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Tableau de bord</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictDashboard" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w4.tab_dashboard">Tableau de bord</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictForagePlan" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Plan de forage</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictImportPlan" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Import plan</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictConnections" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Connexions</span></label>
@@ -10666,15 +10666,15 @@
 
             var activeTab = window._hseTab || 'dashboard';
             var tabs = [
-                {id:'dashboard',     icon:'📊', label:'Tableau de bord'},
-                {id:'incidents',     icon:'⚠️',  label:'Incidents & Accidents'},
-                {id:'epi',           icon:'🦺', label:'EPI'},
-                {id:'formations',    icon:'📚', label:'Formations'},
-                {id:'permis',        icon:'📋', label:'Permis de Travail'},
-                {id:'ptos',          icon:'📝', label:'Rapport Journalier (PTO)'},
-                {id:'take5',         icon:'✋', label:'Take 5'},
-                {id:'permis_minier', icon:'⛏️', label:'Permis Minier'},
-                {id:'prestart',      icon:'🚜', label:'Prestart (pré-démarrage)'}
+                {id:'dashboard',     icon:'📊', label:t('w4.tab_dashboard')},
+                {id:'incidents',     icon:'⚠️',  label:t('w4.tab_incidents')},
+                {id:'epi',           icon:'🦺', label:t('w4.tab_epi')},
+                {id:'formations',    icon:'📚', label:t('w4.tab_trainings')},
+                {id:'permis',        icon:'📋', label:t('w4.tab_work_permit')},
+                {id:'ptos',          icon:'📝', label:t('w4.tab_pto')},
+                {id:'take5',         icon:'✋', label:t('w4.tab_take5')},
+                {id:'permis_minier', icon:'⛏️', label:t('w4.tab_mining_permit')},
+                {id:'prestart',      icon:'🚜', label:t('w4.tab_prestart')}
             ];
             var tabBar = '<div class="flex flex-wrap gap-2 mb-6">' +
                 tabs.map(function(t) {
