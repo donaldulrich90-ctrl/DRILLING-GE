@@ -184,6 +184,18 @@
             'tab.sites': '📍 Sites',
             'tab.revenue': '💰 Revenus',
             'tab.site_meals': '🍽️ Repas chantier',
+            'tab.bit_sharpening': "💎 Affûtage des bits",
+            'tab.consumables': "🛢️ Consommables",
+            'tab.forage_plan': "🗺️ Plan de forage",
+            'tab.planification': "📅 Planification",
+            'tab.besoins': "🛒 Besoins",
+            'tab.soustraitants': "🤝 Sous-traitants",
+            'tab.rentabilite': "📈 Rentabilité",
+            'tab.depenses_pm': "🔧 Dépenses PM",
+            'tab.analytics': "📊 Performance",
+            'tab.hse': "🦺 HSE",
+            'role.administratif': "Administratif",
+            'role.visiteur': "Visiteur",
             'tab.reports': '📋 Rapports',
             'tab.project_overview': '📊 Pilotage projet',
             'tab.rh': '👥 Ressources humaines',
@@ -865,6 +877,18 @@
             'tab.sites': '📍 Sites',
             'tab.revenue': '💰 Revenue',
             'tab.site_meals': '🍽️ Site meals',
+            'tab.bit_sharpening': "💎 Bit sharpening",
+            'tab.consumables': "🛢️ Consumables",
+            'tab.forage_plan': "🗺️ Drilling plan",
+            'tab.planification': "📅 Planning",
+            'tab.besoins': "🛒 Requests",
+            'tab.soustraitants': "🤝 Subcontractors",
+            'tab.rentabilite': "📈 Profitability",
+            'tab.depenses_pm': "🔧 PM expenses",
+            'tab.analytics': "📊 Performance",
+            'tab.hse': "🦺 HSE",
+            'role.administratif': "Administrative",
+            'role.visiteur': "Visitor",
             'tab.reports': '📋 Reports',
             'tab.project_overview': '📊 Project cockpit',
             'tab.rh': '👥 Human resources',
@@ -1544,6 +1568,18 @@
             'tab.sites': '📍 现场',
             'tab.revenue': '💰 收入',
             'tab.site_meals': '🍽️ 现场餐饮',
+            'tab.bit_sharpening': "💎 钻头研磨",
+            'tab.consumables': "🛢️ 耗材",
+            'tab.forage_plan': "🗺️ 钻孔计划",
+            'tab.planification': "📅 计划",
+            'tab.besoins': "🛒 需求",
+            'tab.soustraitants': "🤝 分包商",
+            'tab.rentabilite': "📈 盈利",
+            'tab.depenses_pm': "🔧 PM 支出",
+            'tab.analytics': "📊 绩效",
+            'tab.hse': "🦺 HSE",
+            'role.administratif': "行政",
+            'role.visiteur': "访客",
             'tab.reports': '📑 报告',
             'tab.project_overview': '🗺️ 项目概览',
             'tab.rh': '🧑‍💼 人力资源',
@@ -2215,6 +2251,18 @@
             'tab.sites': '📍 साइटें',
             'tab.revenue': '💰 राजस्व',
             'tab.site_meals': '🍽️ साइट भोजन',
+            'tab.bit_sharpening': "💎 बिट शार्पनिंग",
+            'tab.consumables': "🛢️ उपभोज्य सामग्री",
+            'tab.forage_plan': "🗺️ ड्रिलिंग योजना",
+            'tab.planification': "📅 योजना",
+            'tab.besoins': "🛒 आवश्यकताएँ",
+            'tab.soustraitants': "🤝 उप-ठेकेदार",
+            'tab.rentabilite': "📈 लाभप्रदता",
+            'tab.depenses_pm': "🔧 PM खर्च",
+            'tab.analytics': "📊 प्रदर्शन",
+            'tab.hse': "🦺 HSE",
+            'role.administratif': "प्रशासनिक",
+            'role.visiteur': "आगंतुक",
             'tab.reports': '📑 रिपोर्ट',
             'tab.project_overview': '🗺️ परियोजना अवलोकन',
             'tab.rh': '🧑‍💼 मानव संसाधन',
@@ -2808,10 +2856,10 @@
             if (!/\{[n*]\}/.test(fr)) { index.exact[fr] = tr; return; }
             var re = fr.split(/(\{[n*]\})/).map(function (x) {
                 if (x === '{n}') return '([\\d][\\d.,  ]*|—)';
-                if (x === '{*}') return '(.+?)';
+                if (x === '{*}') return '(.*?)';
                 return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             }).join('');
-            index.patterns.push({ re: new RegExp('^' + re + '$'), tr: tr, len: fr.replace(/\{[n*]\}/g, '').length });
+            index.patterns.push({ re: new RegExp('^' + re + '$'), tr: tr, len: fr.replace(/\{[n*]\}/g, '').length, short: fr.replace(/\{[n*]\}|[^\p{L}]/gu, '').length < 12 });
         });
         Object.keys(index.exact).forEach(function (k) { index.lower[k.toLowerCase()] = index.exact[k]; });
         index.patterns.sort(function (a, b) { return b.len - a.len; });
@@ -2824,8 +2872,36 @@
         return index.exact[s] || index.lower[s.toLowerCase()] || null;
     }
 
+    // Dates écrites en français (« lundi 28 décembre 2026 », « déc. 2026 »).
+    // Appliqué seulement si le texte ne contient rien d'autre que des dates.
+    var MONTHS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
+    var DAYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+    var DATE_RE = /(?:(dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi|(?:dim|lun|mar|mer|jeu|ven|sam)\.),?\s+)?(?:(\d{1,2})(?:er)?\s+)?(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|(?:janv|févr|avr|juil|sept|oct|nov|déc)\.)(?:\s+(\d{4}))?/giu;
+    var DATE_LOC = { en: 'en-GB', zh: 'zh-CN', hi: 'hi-IN-u-nu-latn' };
+    function translateDates(s) {
+        var ok = true, found = false;
+        if (/\p{L}/u.test(s.replace(DATE_RE, ''))) return null;
+        var out = s.replace(DATE_RE, function (all, wd, day, mon, year) {
+            if (!day && !year) { ok = false; return all; }
+            found = true;
+            var low = mon.toLowerCase(), m = MONTHS.findIndex(function (x) { return low.indexOf(x) === 0; });
+            var style = /\.$/.test(mon) ? 'short' : 'long', opt = { month: style, timeZone: 'UTC' };
+            if (day) opt.day = 'numeric';
+            if (year) opt.year = 'numeric';
+            var L = DATE_LOC[locale], txt = new Intl.DateTimeFormat(L, opt).format(new Date(Date.UTC(year || 2024, m, day || 1)));
+            if (!wd) return txt;
+            // 7 janvier 2024 = dimanche
+            var w = new Intl.DateTimeFormat(L, { weekday: /\.$/.test(wd) ? 'short' : 'long', timeZone: 'UTC' })
+                .format(new Date(Date.UTC(2024, 0, 7 + DAYS.indexOf(wd.toLowerCase().slice(0, 3)))));
+            return locale === 'zh' ? txt + ' ' + w : w + (locale === 'en' ? ' ' : ', ') + txt;
+        });
+        return ok && found ? out : null;
+    }
+
     function core(s, el, depth) {
         var r = lookup(s, el);
+        if (r != null) return r;
+        r = translateDates(s);
         if (r != null) return r;
         // Émoji / puce au début, « * » ou « : » à la fin : conservés tels quels.
         var m = /^([^\p{L}\p{N}({]*)(.*?)(\s*[*:]?)$/u.exec(s);
@@ -2833,16 +2909,36 @@
             r = lookup(m[2], el);
             if (r != null) return m[1] + r + m[3];
         }
+        // Paragraphe de plusieurs phrases : traduit seulement si toutes sont connues.
+        if (depth === 0) {
+            var parts = s.split(/([.!?])\s+(?=\p{Lu})/u);
+            if (parts.length > 2) {
+                var all = [];
+                for (var k = 0; k < parts.length; k += 2) {
+                    var t1 = core(parts[k] + (parts[k + 1] || ''), el, 1);
+                    if (t1 == null) { all = null; break; }
+                    all.push(t1);
+                }
+                if (all) return all.join(locale === 'zh' ? '' : ' ');
+            }
+        }
         if (depth > 2) return null;
         for (var i = 0; i < index.patterns.length; i++) {
             var p = index.patterns[i], g = p.re.exec(s), pre = '', suf = '';
             if (!g && m && m[1]) { g = p.re.exec(m[2] + m[3]); pre = m[1]; }
             if (!g) continue;
-            var n = 1;
-            return pre + p.tr.replace(/\{[n*]\}/g, function (x) {
+            var n = 1, mixed = false;
+            var res = pre + p.tr.replace(/\{[n*]\}/g, function (x) {
                 var v = g[n++];
-                return x === '{*}' ? (core(v, el, depth + 1) || v) : v;
+                if (x !== '{*}' || !v) return v;
+                var tv = core(v, el, depth + 1);
+                // Motif court (« Fiche {*} ») + phrase française inconnue : on
+                // laisse la phrase entière plutôt que de mélanger deux langues.
+                if (tv == null && /[.!?]\s+\p{Lu}\p{Ll}/u.test(v)) mixed = true;
+                if (tv == null && p.short && /\p{L}\s+\p{L}+\s+\p{L}+\s+\p{L}/u.test(v)) mixed = true;
+                return tv || v;
             }) + suf;
+            if (!mixed) return res;
         }
         return null;
     }
@@ -2865,8 +2961,11 @@
 
     function doText(node) {
         var el = node.parentElement;
-        if (!el || el.closest(SKIP)) return;
-        if (el.hasAttribute('data-i18n') || el.hasAttribute('data-i18n-html')) return;
+        if (!el || (el.closest(SKIP) && !el.closest('[data-i18n-ui]'))) return;
+        if (el.hasAttribute('data-i18n-html')) return;
+        // Élément balisé : applyDom s'en charge, sauf si le programme a
+        // remplacé son texte depuis (statut, total…).
+        if (el.hasAttribute('data-i18n') && norm(node.data) === norm(t(el.getAttribute('data-i18n')))) return;
         var prev = done.get(node);
         if (prev && prev.out === node.data) {
             if (prev.loc === locale) return;

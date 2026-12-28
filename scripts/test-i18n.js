@@ -27,4 +27,17 @@ assert.equal(T('en', 'Déclarer un incident / accident'), 'Report an incident / 
 assert.equal(T('en', 'Superviseur : Issa Traoré'), 'Supervisor: Issa Traoré');
 assert.equal(T('zh', 'Moyenne'), 'Moyenne', 'mot à double sens : jamais traduit hors contexte');
 assert.equal(T('hi', 'FOR-001 texte libre'), 'FOR-001 texte libre');
+// Dates, paragraphes et motifs courts.
+[
+    ['zh', 'lundi 28 décembre 2026', '2026年12月28日 星期一'],
+    ['en', '(décembre 2026)', '(December 2026)'],
+    ['en', 'Mars', 'Mars'],
+    ['zh', 'Sam', 'Sam'],
+    ['en', 'Aucun mètre foré ce jour. Sous-traitants et maintenance non encore inclus.', 'No metres drilled this day. Subcontractors and maintenance not yet included.'],
+    ['en', 'Fiche inconnue que personne ne connaît', 'Fiche inconnue que personne ne connaît']
+].forEach(function (c) {
+    window.ForageI18n.setLocale(c[0]);
+    assert.strictEqual(window.ForageI18n.translateText(c[1]), c[2]);
+});
+
 console.log('✓ test-i18n OK —', P.length, 'phrases +', keys.length, 'clés × 4 langues');
