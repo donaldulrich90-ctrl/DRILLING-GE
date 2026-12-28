@@ -1991,7 +1991,7 @@
         <div id="mainView-depenses_pm" class="main-view hidden">
             <div class="mb-6 pb-4 border-b border-slate-700">
                 <h2 class="text-2xl font-extrabold tracking-tight" style="color:var(--ged-yellow)">🔩 Dépenses Maintenance (PM)</h2>
-                <p class="text-slate-400 text-sm mt-1">Coûts directs + production perdue · fiche imprimable par PM</p>
+                <p class="text-slate-400 text-sm mt-1">Coûts réels des maintenances complétées</p>
             </div>
             <div id="depenses_pmContent"></div>
         </div>
@@ -7160,11 +7160,11 @@
                     if (emp) opName = String((emp.firstName||'')+' '+(emp.lastName||'')).trim();
                 }
                 // Next PM
-                var macPMs = PM_DATA.filter(function(p){ return p.machine === drill.id; });
+                var macPMs = (maintenanceHistory || []).filter(function(p){ return String(p.machineId) === String(drill.id) && p.date; });
                 var nextPMHtml = '';
                 if (macPMs.length > 0) {
-                    var lastPM = macPMs.sort(function(a,b){return b.hoursAt-a.hoursAt;})[0];
-                    nextPMHtml = '<div style="font-size:11px;color:#F5B800;margin-top:8px;padding:6px 10px;background:rgba(245,184,0,0.1);border-radius:6px;border:1px solid rgba(245,184,0,0.3)">🔧 Dernier PM: '+String(lastPM.type).replace(/</g,'&lt;')+' à '+lastPM.hoursAt+'h</div>';
+                    var lastPM = macPMs.sort(function(a,b){return String(b.date).localeCompare(String(a.date));})[0];
+                    nextPMHtml = '<div style="font-size:11px;color:#F5B800;margin-top:8px;padding:6px 10px;background:rgba(245,184,0,0.1);border-radius:6px;border:1px solid rgba(245,184,0,0.3)">🔧 Dernière maintenance : '+escapeHtml(String(lastPM.type || '—'))+' · '+escapeHtml(String(lastPM.date).slice(0, 10))+'</div>';
                 }
                 var cellStyle = 'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px';
                 var cellLabel = 'font-size:9px;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;font-weight:700';
@@ -7948,7 +7948,7 @@
             try { if (window.geAiStashReport) window.geAiStashReport('Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')', html); } catch (e) {}
             window._lastReportShare = { type: 'weekly-digest', year: year, week: week, from: wr.from, to: wr.to, reportType: wType, title: 'Bilan hebdomadaire S' + week + ' ' + year + ' (' + geWeeklyTypeShort(wType) + ')', alerts: alerts.length };
             var w = window.open('', '_blank');
-            if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+            if (w) { w.document.open(); w.document.write(geDocTr(html)); w.document.close(); }
             else alert('Autorisez les fenêtres pop-up pour afficher le bilan.');
         };
 
@@ -9784,7 +9784,7 @@
             var w = window.open('', '_blank', 'width=1000,height=800');
             if (!w) { alert('Impossible d\'ouvrir la fenêtre d\'impression. Autorisez les pop-ups pour ce site.'); return; }
             w.document.open();
-            w.document.write(docHtml);
+            w.document.write(geDocTr(docHtml));
             w.document.close();
             // Laisse le navigateur peindre, puis propose l'impression
             setTimeout(function () { try { w.focus(); w.print(); } catch (e) {} }, 400);
@@ -14015,7 +14015,7 @@
                 + '<div class="sign"><div>Le prestataire principal<br><br></div><div>Le sous-traitant<br><br></div></div>'
                 + '<p style="font-size:10px;color:#94a3b8;margin-top:18px">Usage « auto » = calculé automatiquement depuis les saisies journalières de la foreuse liée. Montants en ' + escapeHtmlReportCell(cur) + '.</p>'
                 + '</div></body></html>';
-            win.document.write(doc);
+            win.document.write(geDocTr(doc));
             win.document.close();
         }
         window.stGenerateInvoice = stGenerateInvoice;
@@ -14716,92 +14716,91 @@
         }
 
         // ============================================
+        // TRADUCTION DES DOCUMENTS (rapports imprimés, PDF, PowerPoint, Excel)
+        // Le document sort dans la langue choisie dans l'interface.
+        // ============================================
+        function geDocTr(html) {
+            return window.ForageI18n && ForageI18n.translateHtml ? ForageI18n.translateHtml(html) : html;
+        }
+        function geTxt(v) {
+            if (typeof v === 'string') return window.ForageI18n ? ForageI18n.translateText(v) : v;
+            if (Array.isArray(v)) return v.map(geTxt);
+            if (v && typeof v === 'object' && v.text != null) return Object.assign({}, v, { text: geTxt(v.text) });
+            return v;
+        }
+        function geNewPptx() {
+            var pptx = new PptxGenJS(), add = pptx.addSlide.bind(pptx);
+            pptx.addSlide = function() {
+                var s = add.apply(null, arguments);
+                var text = s.addText, table = s.addTable, chart = s.addChart;
+                s.addText = function(t, o) { return text.call(s, geTxt(t), o); };
+                s.addTable = function(t, o) { return table.call(s, geTxt(t), o); };
+                s.addChart = function(type, data, o) {
+                    var d = (data || []).map(function(x) { return Object.assign({}, x, { name: geTxt(x.name), labels: geTxt(x.labels) }); });
+                    var opt = Object.assign({}, o);
+                    ['title', 'valAxisTitle', 'catAxisTitle'].forEach(function(k) { if (opt[k]) opt[k] = geTxt(opt[k]); });
+                    return chart.call(s, type, d, opt);
+                };
+                return s;
+            };
+            return pptx;
+        }
+
+        // ============================================
         // DÉPENSES MAINTENANCE (PM)
         // ============================================
-        var PM_DATA = [
-            { id:'PM-2024-001', machine:'FOR-2024-001', type:'PM 250h',  date:'2024-10-15', hoursAt:252,  stopH:4.5,  rop:4.8, tech:'R. Bergeron', notes:'RAS. Machine en bon état général.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:1,u:145},{n:'Filtre à huile moteur',q:1,u:38},{n:'Filtre air primaire',q:1,u:95},{n:'Filtre carburant',q:1,u:42}], lh:4.5, lr:85 },
-            { id:'PM-2024-002', machine:'FOR-2024-002', type:'PM 500h',  date:'2024-10-22', hoursAt:504,  stopH:8.0,  rop:5.1, tech:'R. Bergeron', notes:'Remplacement courroie alternateur. Joint rotatif à surveiller.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:1,u:145},{n:'Filtre à huile moteur',q:1,u:38},{n:'Filtre air primaire',q:1,u:95},{n:'Filtre carburant',q:1,u:42},{n:'Huile hydraulique (50L)',q:1,u:185},{n:'Filtre hydraulique retour',q:2,u:68},{n:'Courroie alternateur',q:1,u:85}], lh:8.0, lr:85 },
-            { id:'PM-2024-003', machine:'FOR-2024-001', type:'PM 250h',  date:'2024-11-02', hoursAt:502,  stopH:5.0,  rop:4.6, tech:'S. Lavoie',   notes:'Filtre air encrassé prématurément — conditions poussiéreuses Site A.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:1,u:145},{n:'Filtre à huile moteur',q:1,u:38},{n:'Filtre air primaire',q:2,u:95},{n:'Filtre carburant',q:1,u:42},{n:'Graisse lithium 10 kg',q:1,u:55}], lh:5.0, lr:85 },
-            { id:'PM-2024-004', machine:'FOR-2024-005', type:'PM 1000h — Réparation', date:'2024-11-08', hoursAt:1008, stopH:24.0, rop:3.2, tech:'R. Bergeron + S. Lavoie', notes:'Remplacement joint rotatif principal et roulement pompe hydraulique. Fuite huile stoppée.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:2,u:145},{n:'Filtre à huile moteur',q:2,u:38},{n:'Filtre air primaire',q:1,u:95},{n:'Filtre carburant',q:2,u:42},{n:'Huile hydraulique 210L',q:1,u:680},{n:'Filtre hydraulique retour',q:4,u:68},{n:'Joint rotatif principal',q:1,u:1250},{n:'Courroie entraînement',q:2,u:185},{n:'Roulement pompe hydraulique',q:1,u:430}], lh:24.0, lr:85 },
-            { id:'PM-2024-005', machine:'FOR-2024-003', type:'PM 250h',  date:'2024-11-05', hoursAt:253,  stopH:4.0,  rop:4.2, tech:'S. Lavoie',   notes:'RAS. Graissage complet effectué.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:1,u:145},{n:'Filtre à huile moteur',q:1,u:38},{n:'Filtre air primaire',q:1,u:95},{n:'Filtre carburant',q:1,u:42},{n:'Graisse lithium 10 kg',q:1,u:55}], lh:4.0, lr:85 },
-            { id:'PM-2024-006', machine:'FOR-2024-004', type:'PM 500h',  date:'2024-11-09', hoursAt:498,  stopH:9.0,  rop:4.9, tech:'R. Bergeron', notes:'Contrôle complet. Remplacement courroie entraînement préventif.',
-              parts:[{n:'Huile moteur 15W-40 (20L)',q:1,u:145},{n:'Filtre à huile moteur',q:1,u:38},{n:'Filtre air primaire',q:1,u:95},{n:'Filtre carburant',q:1,u:42},{n:'Huile hydraulique (50L)',q:1,u:185},{n:'Filtre hydraulique retour',q:2,u:68},{n:'Courroie entraînement',q:1,u:185},{n:'Filtre huile de mât',q:1,u:55}], lh:9.0, lr:85 },
-        ].map(function(pm) {
-            var pC = pm.parts.reduce(function(s,p){ return s+p.q*p.u; },0);
-            var lC = pm.lh * pm.lr;
-            var tot = pC + lC;
-            var prodM = pm.stopH * pm.rop;
-            var prodV = prodM * 28;
-            return Object.assign({},pm,{pC:pC,lC:lC,tot:tot,prodM:prodM,prodV:prodV,grand:tot+prodV});
-        });
-
-        var PM_EXPANDED = {};
+        // Alimenté uniquement par l'historique réel des maintenances effectuées
+        // (table maintenanceHistory). Aucune donnée d'exemple.
+        function pmRecords(from, to) {
+            var ids = {};
+            getDrillsForSite().forEach(function(d) { ids[String(d.id)] = true; });
+            return (maintenanceHistory || []).filter(function(h) {
+                var dt = String(h.date || '').slice(0, 10);
+                return ids[String(h.machineId)] && (!from || dt >= from) && (!to || dt <= to);
+            }).sort(function(a, b) { return String(b.date).localeCompare(String(a.date)); });
+        }
 
         function pmExportAllCSV() {
-            var hdr = ['ID','Machine','Type','Date','Heures machine','Arrêt (h)','Pièces (CAD)','M.O. (CAD)','Total direct (CAD)','Prod. perdue (m)','Opport. (CAD)','Grand total (CAD)'].join(';');
-            var body = PM_DATA.map(function(p){ return [p.id,p.machine,'"'+p.type+'"',p.date,p.hoursAt,p.stopH,p.pC.toFixed(2),p.lC.toFixed(2),p.tot.toFixed(2),p.prodM.toFixed(1),p.prodV.toFixed(2),p.grand.toFixed(2)].join(';'); }).join('\n');
-            var blob = new Blob(['﻿'+hdr+'\n'+body],{type:'text/csv;charset=utf-8'});
-            var url = URL.createObjectURL(blob); var a = document.createElement('a'); a.href=url; a.download='depenses_pm.csv'; a.click(); URL.revokeObjectURL(url);
+            var q = function(v) { return '"' + String(v == null ? '' : v).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""') + '"'; };
+            var hdr = ['Date', 'Machine', 'Type', 'Description', 'Technicien', 'Durée (h)', 'Coût (XOF)', 'Notes'].join(';');
+            var body = pmRecords().map(function(h) { return [h.date, h.machineId, h.type, h.description, h.technician, Number(h.duration) || 0, Number(h.cost) || 0, h.notes].map(q).join(';'); }).join('\n');
+            var blob = new Blob(['\ufeff' + hdr + '\n' + body], { type: 'text/csv;charset=utf-8' });
+            var url = URL.createObjectURL(blob); var a = document.createElement('a'); a.href = url; a.download = 'depenses_pm.csv'; a.click(); URL.revokeObjectURL(url);
         }
-
-        function pmPrint(id) {
-            var pm = PM_DATA.find(function(p){ return p.id===id; });
-            if (!pm) return;
-            var fC = function(v){ return v.toLocaleString('fr-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2}); };
-            var pRows = pm.parts.map(function(p){ return '<tr><td>'+p.n+'</td><td style="text-align:center">'+p.q+'</td><td style="text-align:right">'+fC(p.u)+'</td><td style="text-align:right">'+fC(p.q*p.u)+'</td></tr>'; }).join('');
-            var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Fiche PM '+pm.id+'</title><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;color:#222;padding:28px;font-size:13px}.hdr{border-bottom:4px solid #F5B800;padding-bottom:12px;margin-bottom:18px}.hdr h1{font-size:20px;font-weight:900}.badge{background:#F5B800;color:#000;font-weight:700;font-size:11px;padding:2px 10px;border-radius:12px;margin-left:8px}.info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px}.ibox{background:#f8f8f8;border:1px solid #e0e0e0;border-radius:6px;padding:10px}.ibox .lbl{font-size:10px;color:#888;text-transform:uppercase}.ibox .val{font-size:14px;font-weight:700;margin-top:2px}h2{font-size:13px;font-weight:700;border-left:4px solid #F5B800;padding-left:8px;margin:16px 0 8px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th{background:#111;color:#F5B800;font-size:11px;text-transform:uppercase;padding:7px 10px;text-align:left}td{border-bottom:1px solid #eee;padding:7px 10px}.tr{font-weight:700;background:#f0f0f0;border-top:2px solid #ccc}.sum{border:2px solid #F5B800;border-radius:8px;padding:14px 16px;margin-top:16px}.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #eee}.grand{font-size:15px;font-weight:900;margin-top:8px;border-top:2px solid #111;padding-top:8px}.pl{background:#FFF3CD;border:1px solid #F5B800;border-radius:6px;padding:10px 14px;margin-top:16px}.pltitle{font-weight:700;color:#856404}.notes{background:#f4f4f4;border-left:4px solid #888;padding:10px 12px;border-radius:4px;font-size:12px;color:#555}.footer{margin-top:28px;border-top:1px solid #ddd;padding-top:10px;display:flex;justify-content:space-between;font-size:11px;color:#999}.sign{border:1px solid #ccc;border-radius:4px;height:50px;width:170px;display:inline-block;margin-top:6px}@media print{@page{size:A4;margin:20mm}body{padding:0}}</style></head><body>';
-            html += '<div class="hdr"><h1>FICHE DE MAINTENANCE — '+pm.id+' <span class="badge">'+pm.type+'</span></h1><p style="font-size:11px;color:#666;margin-top:4px">GOOD ENGINEERS — GEDRILLING · Plateforme de Gestion de Forage Minier</p></div>';
-            html += '<div class="info"><div class="ibox"><div class="lbl">Machine</div><div class="val">'+pm.machine+'</div></div><div class="ibox"><div class="lbl">Date</div><div class="val">'+pm.date+'</div></div><div class="ibox"><div class="lbl">Heures machine</div><div class="val">'+pm.hoursAt+' h</div></div><div class="ibox"><div class="lbl">Technicien(s)</div><div class="val">'+pm.tech+'</div></div><div class="ibox"><div class="lbl">Durée arrêt</div><div class="val">'+pm.stopH+' h</div></div><div class="ibox"><div class="lbl">ROP avant PM</div><div class="val">'+pm.rop+' m/h</div></div></div>';
-            html += '<h2>Pièces et Consommables</h2><table><thead><tr><th>Article</th><th style="text-align:center">Qté</th><th style="text-align:right">Prix unit.</th><th style="text-align:right">Total</th></tr></thead><tbody>'+pRows+'<tr class="tr"><td colspan="3">Sous-total Pièces</td><td style="text-align:right">'+fC(pm.pC)+'</td></tr></tbody></table>';
-            html += '<h2>Main d\'Œuvre</h2><table><thead><tr><th>Description</th><th>Heures</th><th style="text-align:right">Taux</th><th style="text-align:right">Total</th></tr></thead><tbody><tr><td>Technicien de maintenance</td><td style="text-align:center">'+pm.lh+'</td><td style="text-align:right">'+fC(pm.lr)+'/h</td><td style="text-align:right">'+fC(pm.lC)+'</td></tr><tr class="tr"><td colspan="3">Sous-total M.O.</td><td style="text-align:right">'+fC(pm.lC)+'</td></tr></tbody></table>';
-            html += '<div class="pl"><div class="pltitle">⚠ Production Perdue (Coût d\'opportunité)</div><div style="font-size:12px;color:#856404;margin-top:4px">'+pm.stopH+' h × '+pm.rop+' m/h = <b>'+pm.prodM.toFixed(1)+' m</b> × 28 $/m = <b>'+fC(pm.prodV)+'</b></div></div>';
-            html += '<div class="sum"><div class="row"><span>Pièces et consommables</span><span>'+fC(pm.pC)+'</span></div><div class="row"><span>Main d\'œuvre</span><span>'+fC(pm.lC)+'</span></div><div class="row"><span>Sous-total coûts directs</span><span>'+fC(pm.tot)+'</span></div><div class="row"><span>Coût d\'opportunité (production perdue)</span><span>'+fC(pm.prodV)+'</span></div><div class="row grand"><span>COÛT TOTAL PM (Direct + Opportunité)</span><span>'+fC(pm.grand)+'</span></div></div>';
-            if (pm.notes) html += '<h2>Notes</h2><div class="notes">'+pm.notes+'</div>';
-            html += '<div style="margin-top:28px;display:flex;justify-content:space-between"><div><div style="font-size:11px;color:#888">Technicien responsable</div><div class="sign"></div></div><div><div style="font-size:11px;color:#888">Ingénieur / Superviseur</div><div class="sign"></div></div><div><div style="font-size:11px;color:#888">Date de validation</div><div class="sign"></div></div></div>';
-            html += '<div class="footer"><span>GOOD ENGINEERS-GEDRILLING · '+new Date().toLocaleDateString('fr-CA')+'</span><span>Fiche '+pm.id+'</span></div>';
-            html += '</body></html>';
-            var w = window.open('','_blank','width=860,height=950'); w.document.write(html); w.document.close(); setTimeout(function(){ w.print(); },600);
-        }
-
-        function pmToggle(id) { PM_EXPANDED[id]=!PM_EXPANDED[id]; renderDepensesPM(); }
 
         function renderDepensesPM() {
             var el = document.getElementById('depenses_pmContent');
             if (!el) return;
-            var fC = function(v){ return v.toLocaleString('fr-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2}); };
-            var totDir = PM_DATA.reduce(function(s,p){ return s+p.tot; },0);
-            var totParts = PM_DATA.reduce(function(s,p){ return s+p.pC; },0);
-            var totLab   = PM_DATA.reduce(function(s,p){ return s+p.lC; },0);
-            var totProdM = PM_DATA.reduce(function(s,p){ return s+p.prodM; },0);
-            var totOpp   = PM_DATA.reduce(function(s,p){ return s+p.prodV; },0);
-            var grand    = PM_DATA.reduce(function(s,p){ return s+p.grand; },0);
-            var kpi = function(lbl,val,cls){ return '<div class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3"><p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1">'+lbl+'</p><p class="text-xl font-black font-mono '+cls+'">'+val+'</p></div>'; };
-            var cards = PM_DATA.map(function(pm) {
-                var open = !!PM_EXPANDED[pm.id];
-                var pRows = pm.parts.map(function(p,i){ return '<tr style="'+(i%2?'background:rgba(255,255,255,0.03)':'')+';border-bottom:1px solid rgba(255,255,255,0.06)"><td class="px-3 py-1.5 text-slate-300">'+p.n+'</td><td class="px-3 py-1.5 text-center font-mono text-slate-400">'+p.q+'</td><td class="px-3 py-1.5 text-right font-mono text-slate-400">'+fC(p.u)+'</td><td class="px-3 py-1.5 text-right font-mono font-semibold" style="color:#F5B800">'+fC(p.q*p.u)+'</td></tr>'; }).join('');
-                var detail = open ? '<div class="border-t border-slate-700 px-5 pb-5"><div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4"><div><p class="text-[11px] uppercase tracking-widest text-slate-500 mb-2">Pièces et Consommables</p><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="border-bottom:1px solid rgba(255,255,255,0.1);font-size:11px;text-transform:uppercase;color:#64748B"><th class="px-3 py-1.5 text-left">Article</th><th class="px-3 py-1.5 text-center">Qté</th><th class="px-3 py-1.5 text-right">Prix u.</th><th class="px-3 py-1.5 text-right">Total</th></tr></thead><tbody>'+pRows+'<tr style="border-top:2px solid rgba(245,184,0,0.3)"><td class="px-3 py-2 font-bold text-slate-300" colspan="3">M.O. ('+pm.lh+'h × '+fC(pm.lr)+'/h)</td><td class="px-3 py-2 font-bold text-white font-mono text-right">'+fC(pm.lC)+'</td></tr><tr style="border-top:2px solid rgba(245,184,0,0.5)"><td class="px-3 py-2 font-black text-white" colspan="3">Total direct</td><td class="px-3 py-2 font-black text-right font-mono" style="color:#F5B800;font-size:15px">'+fC(pm.tot)+'</td></tr></tbody></table></div><div class="space-y-4"><div class="bg-slate-900 rounded-xl p-4 border border-slate-700"><p class="text-[11px] uppercase tracking-widest text-slate-500 mb-2">Impact Production</p><div class="space-y-2 text-sm">'+'<div style="display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:6px"><span class="text-slate-400">Durée arrêt</span><span class="font-mono text-white">'+pm.stopH+' h</span></div>'+'<div style="display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:6px"><span class="text-slate-400">ROP moyen avant PM</span><span class="font-mono text-white">'+pm.rop+' m/h</span></div>'+'<div style="display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.06);padding-bottom:6px"><span class="text-slate-400">Mètres non forés</span><span class="font-mono font-bold" style="color:#FF6B00">'+pm.prodM.toFixed(1)+' m</span></div>'+'<div style="display:flex;justify-content:space-between"><span class="text-slate-400">Valeur prod. perdue</span><span class="font-mono font-black" style="color:#FF6B00">'+fC(pm.prodV)+'</span></div></div></div>'+'<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:12px;padding:16px"><p class="text-[10px] uppercase tracking-widest text-slate-400 mb-1">Coût Total PM</p><p style="font-size:28px;font-weight:900;font-family:monospace;color:#DC3545">'+fC(pm.grand)+'</p><p class="text-slate-500 text-xs mt-1">= '+fC(pm.tot)+' direct + '+fC(pm.prodV)+' opport.</p></div>'+(pm.notes?'<div><p class="text-[11px] uppercase tracking-widest text-slate-500 mb-1.5">Notes</p><p class="text-slate-400 text-xs leading-relaxed bg-slate-900 rounded-lg p-3 border border-slate-700">'+pm.notes+'</p></div>':'')+'<div class="flex gap-2 pt-1"><button onclick="pmPrint(\''+pm.id+'\')" class="flex-1 ged-btn-primary px-4 py-2 rounded-lg font-bold text-sm">🖨 Imprimer Fiche PM</button><button onclick="pmExportAllCSV()" class="ged-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold">⬇ CSV</button></div></div></div></div>' : '';
-                return '<div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden"><div onclick="pmToggle(\''+pm.id+'\')" class="flex flex-wrap items-center gap-4 px-5 py-4 cursor-pointer hover:bg-slate-700 transition-colors"><div style="flex:1;min-width:180px"><div style="display:flex;align-items:center;gap:8px"><span class="font-black" style="color:#F5B800">'+pm.id+'</span><span style="font-size:11px;background:rgba(255,255,255,0.1);color:#CBD5E1;padding:2px 8px;border-radius:999px;font-weight:600">'+pm.type+'</span></div><div class="text-slate-500 text-xs mt-0.5">'+pm.date+' · '+pm.machine+' · '+pm.tech+'</div></div><div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><div class="text-center"><p style="font-size:10px;color:#64748B;text-transform:uppercase">Pièces</p><p class="font-mono font-bold" style="color:#F5B800">'+fC(pm.pC)+'</p></div><div class="text-center"><p style="font-size:10px;color:#64748B;text-transform:uppercase">M.O.</p><p class="font-mono font-bold text-white">'+fC(pm.lC)+'</p></div><div class="text-center"><p style="font-size:10px;color:#64748B;text-transform:uppercase">Direct</p><p class="font-mono font-bold text-white">'+fC(pm.tot)+'</p></div><div class="text-center" style="border-left:1px solid rgba(255,255,255,0.1);padding-left:16px"><p style="font-size:10px;color:#64748B;text-transform:uppercase">Prod. perdue</p><p class="font-mono font-bold" style="color:#FF6B00">'+pm.prodM.toFixed(1)+' m</p></div><div class="text-center"><p style="font-size:10px;color:#64748B;text-transform:uppercase">Opport.</p><p class="font-mono font-bold" style="color:#FF6B00">'+fC(pm.prodV)+'</p></div><div class="text-center" style="border-left:1px solid rgba(255,255,255,0.1);padding-left:16px"><p style="font-size:10px;color:#64748B;text-transform:uppercase">Grand Total</p><p class="font-mono font-black" style="color:#DC3545">'+fC(pm.grand)+'</p></div></div><span style="font-size:20px;color:#64748B;transition:transform 0.2s;'+(open?'transform:rotate(180deg)':'')+'">▾</span></div>'+detail+'</div>';
-            }).join('');
-            el.innerHTML = [
-                '<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">',
-                kpi('PM effectués',PM_DATA.length,'text-white'),
-                kpi('Pièces total',fC(totParts),'text-yellow-400'),
-                kpi('M.O. total',fC(totLab),'text-yellow-400'),
-                kpi('Coût direct total',fC(totDir),'text-white'),
-                kpi('Production perdue',totProdM.toFixed(0)+' m','text-orange-400'),
-                kpi('Coût opportunité',fC(totOpp),'text-red-400'),
-                '</div>',
-                '<div class="bg-slate-800 border border-yellow-400/30 rounded-xl p-5 mb-5 flex flex-wrap gap-6 items-center">',
-                '<div><p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1">Coût Total Maintenance (Direct + Opportunité)</p><p class="text-4xl font-black font-mono" style="color:#F5B800">'+fC(grand)+'</p><p class="text-slate-500 text-xs mt-1">Sur '+PM_DATA.length+' PM · '+ PM_DATA.reduce(function(s,p){ return s+p.stopH;},0).toFixed(1)+' h d\'arrêt · '+totProdM.toFixed(0)+' m de prod. perdue</p></div>',
-                '<button onclick="pmExportAllCSV()" class="ged-btn-secondary px-5 py-2 rounded-lg text-sm font-semibold">⬇ Exporter CSV (tous PM)</button>',
-                '</div>',
-                '<div class="space-y-4">',cards,'</div>'
-            ].join('');
+            pmDraw(el);
+            apiRequest('/maintenance-history?limit=200').then(function(rows) {
+                if (Array.isArray(rows)) { maintenanceHistory = rows; pmDraw(el); }
+            }).catch(function() { /* hors ligne : on garde l'historique déjà chargé */ });
+        }
+
+        function pmDraw(el) {
+            var rows = pmRecords(), esc = escapeHtml;
+            var cost = rows.reduce(function(s, h) { return s + (Number(h.cost) || 0); }, 0);
+            var hours = rows.reduce(function(s, h) { return s + (Number(h.duration) || 0); }, 0);
+            var kpi = function(lbl, val, cls) { return '<div class="bg-slate-800 border border-slate-700 rounded-xl px-4 py-3"><p class="text-[10px] uppercase tracking-widest text-slate-500 mb-1">' + lbl + '</p><p class="text-xl font-black font-mono ' + cls + '">' + val + '</p></div>'; };
+            if (!rows.length) {
+                el.innerHTML = '<div class="bg-slate-800 border border-slate-700 rounded-xl p-8 text-center">' +
+                    '<p class="text-slate-200 font-semibold">Aucune maintenance enregistrée.</p>' +
+                    '<p class="text-slate-400 text-sm mt-2">Les dépenses apparaissent ici dès qu\'une maintenance est complétée avec son coût dans l\'onglet Maintenance.</p>' +
+                    '<button type="button" onclick="showMainView(\'maintenance\')" class="ged-btn-primary px-4 py-2 rounded-lg text-sm font-bold mt-4">Ouvrir Maintenance</button></div>';
+                return;
+            }
+            el.innerHTML = '<div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">' +
+                kpi('Maintenances effectuées', rows.length, 'text-white') +
+                kpi('Coût total', _gedMaintFmtCost(cost), 'text-yellow-400') +
+                kpi('Durée totale', hours.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' h', 'text-orange-400') + '</div>' +
+                ((maintenanceHistory || []).length >= 200 ? '<p class="text-amber-300 text-xs mb-3">Seules les 200 dernières maintenances sont prises en compte.</p>' : '') +
+                '<div class="mb-3 text-right"><button type="button" onclick="pmExportAllCSV()" class="ged-btn-secondary px-5 py-2 rounded-lg text-sm font-semibold">⬇ Exporter CSV</button></div>' +
+                '<div class="bg-slate-800 border border-slate-700 rounded-xl overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs uppercase text-slate-500">' +
+                ['Date', 'Machine', 'Type', 'Description', 'Technicien'].map(function(x) { return '<th class="px-3 py-2">' + x + '</th>'; }).join('') +
+                '<th class="px-3 py-2 text-right">Durée (h)</th><th class="px-3 py-2 text-right">Coût</th></tr></thead><tbody>' +
+                rows.map(function(h) {
+                    return '<tr class="border-t border-slate-700"><td class="px-3 py-2 text-slate-300">' + esc(h.date || '') + '</td><td class="px-3 py-2 font-mono text-yellow-400">' + esc(h.machineId || '') + '</td><td class="px-3 py-2 text-slate-300">' + esc(h.type || '—') + '</td><td class="px-3 py-2 text-slate-300">' + esc(h.description || '—') + '</td><td class="px-3 py-2 text-slate-300">' + esc(h.technician || '—') + '</td><td class="px-3 py-2 text-right text-slate-300">' + (Number(h.duration) || 0) + '</td><td class="px-3 py-2 text-right text-white">' + _gedMaintFmtCost(h.cost) + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
         }
 
         // ============================================
@@ -14939,7 +14938,7 @@
             var avgROP = totH > 0 ? totM/totH : 0;
             var availMachines = machines.filter(function(m){return m.availCnt>0;});
             var avgAvail = availMachines.length > 0 ? availMachines.reduce(function(s,m){return s+m.availSum/m.availCnt;},0)/availMachines.length : 0;
-            var effCpm = totM > 0 ? (PM_DATA.reduce(function(s,p){return s+p.tot;},0) / totM) : 0;
+            var effCpm = totM > 0 ? (pmRecords(_analyticsPeriod.from, _analyticsPeriod.to).reduce(function(s,p){return s+(Number(p.cost)||0);},0) / totM) : 0;
 
             // ── Coût réel au mètre par foreuse (coûts de la période répartis par heures) ──
             // Le coût total du chantier est alloué à chaque machine au prorata de ses heures
@@ -15105,7 +15104,7 @@
                 kpi('Carburant total',totF.toFixed(0)+' L','',totH>0?(totF/totH).toFixed(1)+' L/h moy.':'')+
                 kpi('Disponibilité',avgAvail.toFixed(1)+'%',avgAvail>=80?'text-green-600':avgAvail>=60?'text-amber-600':'text-red-600',availMachines.length+' machines')+
                 kpi('Machines actives',machines.length,'',drills.filter(function(d){return d.status==='EN FORAGE';}).length+' en forage')+
-                (_showFinance ? kpi('Coût PM/mètre',totM>0?effCpm.toFixed(2)+' $/m':'—','',totM>0?'maintenance directe':'') : '')+
+                (_showFinance ? kpi('Coût PM/mètre',totM>0?_gedMaintFmtCost(effCpm)+'/m':'—','',totM>0?'maintenance directe':'') : '')+
                 '</div>'+
                 '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">'+
                 '<div class="ged-content-panel rounded-xl p-5"><p class="text-[11px] uppercase tracking-widest font-semibold mb-3" style="color:#64748B">Mètres forés par machine</p><canvas id="chartMachineMeters" height="220"></canvas></div>'+
@@ -18674,7 +18673,7 @@
                 '</body></html>';
 
             try { if (window.geAiStashReport) window.geAiStashReport('Facture ' + (invoice.invoiceNumber || invoice.id) + (client && client.name ? ' — ' + client.name : ''), invoiceHTML); } catch (e) {}
-            var blobHtml = new Blob([invoiceHTML], { type: 'text/html;charset=utf-8' });
+            var blobHtml = new Blob([geDocTr(invoiceHTML)], { type: 'text/html;charset=utf-8' });
             var blobUrl = URL.createObjectURL(blobHtml);
             var printWindow = window.open(blobUrl, '_blank');
             if (!printWindow) {
@@ -23936,7 +23935,7 @@
                 alert('Autorisez l’ouverture de la fenêtre du rapport dans votre navigateur.');
                 return;
             }
-            reportWindow.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation du rapport</title></head><body><p>Préparation du rapport journalier…</p></body></html>');
+            reportWindow.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation du rapport</title></head><body><p>Préparation du rapport journalier…</p></body></html>'));
             reportWindow.document.close();
             loadReportPatterns(date, function() {
                 ensureReportPlanLoaded(function() { printDailyReport(date, records, reportWindow, buildDailyReportDocumentHtml(date, records, detailed === true)); }, function() {
@@ -23962,7 +23961,7 @@
             };
             var reportWindow = window.open('', '_blank');
             if (!reportWindow) { alert('Autorisez l\'ouverture de la fenêtre du rapport.'); return; }
-            reportWindow.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation du rapport</title></head><body><p>Préparation du rapport synthétique…</p></body></html>');
+            reportWindow.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation du rapport</title></head><body><p>Préparation du rapport synthétique…</p></body></html>'));
             reportWindow.document.close();
             loadReportPatterns(date, function() {
                 ensureReportPlanLoaded(function() { printDailyReport(date, records, reportWindow, buildDailyReportSyntheticHtml(date, records)); }, function() {
@@ -23987,7 +23986,7 @@
             if (!reportWindow) { showDailyEntryError('Autorisez l’ouverture de la fenêtre du rapport.'); return null; }
             var context = getCurrentDailyEntryRecordMeta();
             var tenantKey = getReportTenantKey();
-            reportWindow.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport de mi-poste</title></head><body><p>Pré-enregistrement de la saisie et préparation du rapport…</p></body></html>');
+            reportWindow.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport de mi-poste</title></head><body><p>Pré-enregistrement de la saisie et préparation du rapport…</p></body></html>'));
             reportWindow.document.close();
             try {
                 var record = await saveDailyEntryDraft({ keepOpen: true, quiet: true });
@@ -24154,7 +24153,7 @@
             if (!date) { alert('Veuillez sélectionner une date.'); return; }
             var reportWindow = window.open('', '_blank');
             if (!reportWindow) { alert('Autorisez l’ouverture de la fenêtre du rapport.'); return; }
-            reportWindow.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation…</title></head><body><p>Préparation de la fiche de production et du programme…</p></body></html>');
+            reportWindow.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation…</title></head><body><p>Préparation de la fiche de production et du programme…</p></body></html>'));
             reportWindow.document.close();
             window._lastReportShare = { type: 'production-program', date: date, title: 'Fiche de production & programme ' + date };
             ensureReportPlanLoaded(function() {
@@ -24180,9 +24179,9 @@
             }).forEach(function(p) { progAoa.push([p.zone, p.holeId, p.blockId, p.machineId || '', num(p.plannedDepth)]); });
             progAoa.push([]);
             progAoa.push(['Total trous', data.programCount, '', '', num(data.programMeters)]);
-            var wsP = XLSX.utils.aoa_to_sheet(progAoa);
+            var wsP = XLSX.utils.aoa_to_sheet(progAoa.map(geTxt));
             wsP['!cols'] = [{ wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 18 }, { wch: 18 }];
-            XLSX.utils.book_append_sheet(wb, wsP, 'Programme');
+            XLSX.utils.book_append_sheet(wb, wsP, geTxt('Programme').slice(0, 31));
             // Feuille Production
             var records = (data.records || []).filter(function(r) { return r && !isDailyRecordIncompleteDraft(r); });
             var prodAoa = [['Machine', 'Poste', 'Lieu', 'Programmé (h)', 'Utilisé (h)', 'Productif (h)', 'Nouveau (m)', 'Reforé (m)', 'Rendement (m/h)', 'Dispo. méca. (%)', 'Pannes (h)', 'Standby (h)', 'Services (h)', 'Autres (h)', 'Carburant (L)']];
@@ -24194,9 +24193,9 @@
             });
             prodAoa.push([]);
             prodAoa.push(['TOTAL', '', '', num(t.sched), num(t.used), num(t.prod), num(t.nouveau), num(t.refore), t.used > 0 ? num(t.nouveau / t.used, 2) : '', '', num(t.bdn), num(t.stb), num(t.gsa), num(t.other), num(t.fuel)]);
-            var wsProd = XLSX.utils.aoa_to_sheet(prodAoa);
+            var wsProd = XLSX.utils.aoa_to_sheet(prodAoa.map(geTxt));
             wsProd['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 14 }].concat(Array(12).fill({ wch: 13 }));
-            XLSX.utils.book_append_sheet(wb, wsProd, 'Production');
+            XLSX.utils.book_append_sheet(wb, wsProd, geTxt('Production').slice(0, 31));
             XLSX.writeFile(wb, 'fiche-production-' + date + '.xlsx');
         }
 
@@ -24236,7 +24235,7 @@
         }
 
         function buildDailyReportPptx(date, records) {
-            var pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
+            var pptx = geNewPptx(); pptx.layout = 'LAYOUT_WIDE';
             // Charte Caterpillar — jaune & noir
             var BLACK = '141414', CAT = 'FFCD11', LIGHT = 'F5F5F2', GRAY = '555555', LINE = 'E4E2DA';
             var company = getReportBrandSubscriberName();
@@ -24447,7 +24446,7 @@
         }
 
         function buildSyntheticReportPptx(date, records) {
-            var pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
+            var pptx = geNewPptx(); pptx.layout = 'LAYOUT_WIDE';
             var NAVY = '141414', BLUE = 'FFCD11', GRAY = '555555', LIGHT = 'F5F5F2', CAT = 'FFCD11';
             var company = getReportBrandSubscriberName();
             var projectLabel = getReportProjectLabel(records);
@@ -24779,7 +24778,7 @@
             if (!date) { alert('Veuillez sélectionner une date.'); return; }
             var win = window.open('', '_blank');
             if (!win) { alert('Autorisez l’ouverture de la fenêtre.'); return; }
-            win.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation…</title></head><body><p>Préparation de la fiche opérateur…</p></body></html>');
+            win.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Préparation…</title></head><body><p>Préparation de la fiche opérateur…</p></body></html>'));
             win.document.close();
             collectProductionProgramData(date).then(function(data) {
                 var byMachine = {};
@@ -24788,13 +24787,13 @@
                 if (onlyMachineId) drills = drills.filter(function(d) { return String(d.id) === String(onlyMachineId); });
                 if (!drills.length) {
                     win.document.open();
-                    win.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Fiche opérateur</title></head><body style="font-family:Arial;padding:24px"><p>Aucune machine pour ce site.</p></body></html>');
+                    win.document.write(geDocTr('<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Fiche opérateur</title></head><body style="font-family:Arial;padding:24px"><p>Aucune machine pour ce site.</p></body></html>'));
                     win.document.close();
                     return;
                 }
                 var sheets = drills.map(function(d) { return buildOperatorSheetHtml(d, date, byMachine[d.id] || []); });
                 win.document.open();
-                win.document.write(buildOperatorSheetsDocument(date, sheets));
+                win.document.write(geDocTr(buildOperatorSheetsDocument(date, sheets)));
                 win.document.close();
             }).catch(function(e) {
                 if (!win.closed) win.close();
@@ -26630,7 +26629,7 @@
         function geBuildPeriodReportPptx(opts) {
             var data = geCollectPeriodReportData(opts.startISO, opts.endISO, opts.weeklyType);
             var records = data.records, tot = data.tot, byMachine = data.byMachine;
-            var pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
+            var pptx = geNewPptx(); pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
             // Charte GOOD ENGINEERS
             var NAVY = '0B2447', BLUE = '1D4ED8', AMBER = 'F59E0B', GREEN = '16A34A', RED = 'DC2626',
                 INK = '0F172A', SUB = '64748B', LIGHT = 'F1F5F9', LINE = 'E2E8F0', WHITE = 'FFFFFF';
@@ -27217,7 +27216,7 @@
             try {
                 var _rptHtml = documentHtml || buildDailyReportDocumentHtml(date, records);
                 printWindow.document.open();
-                printWindow.document.write(_rptHtml);
+                printWindow.document.write(geDocTr(_rptHtml));
                 printWindow.document.close();
                 try { if (window.geAiStashReport) window.geAiStashReport(null, _rptHtml); } catch (e) {}
             } catch (error) {
@@ -27397,7 +27396,7 @@
 
             try { if (window.geAiStashReport) window.geAiStashReport(null, html); } catch (e) {}
             var printWindow = window.open('', '_blank');
-            printWindow.document.write(html);
+            printWindow.document.write(geDocTr(html));
             printWindow.document.close();
             printWindow.print();
         }
@@ -27609,7 +27608,7 @@
             html += '<div class="footer"><p>Document généré le ' + new Date().toLocaleString('fr-FR') + '</p><p>' + escapeHtmlReportCell(companyName) + ' · ' + new Date().getFullYear() + '</p></div></body></html>';
             try { if (window.geAiStashReport) window.geAiStashReport(null, html); } catch (e) {}
             var w = window.open('', '_blank');
-            w.document.write(html);
+            w.document.write(geDocTr(html));
             w.document.close();
             w.print();
         }
@@ -38150,7 +38149,7 @@
                     var frame = document.getElementById('wrPreviewFrame');
                     if (pane && frame) {
                         pane.classList.remove('hidden');
-                        var blob = new Blob([html], { type: 'text/html' });
+                        var blob = new Blob([geDocTr(html)], { type: 'text/html' });
                         var url = URL.createObjectURL(blob);
                         frame.src = url;
                     }
@@ -38176,7 +38175,7 @@
                 var frame = document.getElementById('wrPreviewFrame');
                 if (pane && frame) {
                     pane.classList.remove('hidden');
-                    var blob = new Blob([html], { type: 'text/html' });
+                    var blob = new Blob([geDocTr(html)], { type: 'text/html' });
                     frame.src = URL.createObjectURL(blob);
                     pane.scrollIntoView({ behavior: 'smooth' });
                 }
@@ -38187,7 +38186,7 @@
 
         window.wrDownloadReport = function(id) {
             window.API.WeeklyReport.getReportHtml(id).then(function(html) {
-                var blob = new Blob([html], { type: 'text/html' });
+                var blob = new Blob([geDocTr(html)], { type: 'text/html' });
                 var a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = 'rapport-hebdo-' + id + '.html';
@@ -38197,7 +38196,7 @@
 
         window.wrDownloadCurrent = function() {
             if (!_wrCurrentHtml) return;
-            var blob = new Blob([_wrCurrentHtml], { type: 'text/html' });
+            var blob = new Blob([geDocTr(_wrCurrentHtml)], { type: 'text/html' });
             var a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = 'rapport-hebdo-' + (_wrCurrentId || 'export') + '.html';

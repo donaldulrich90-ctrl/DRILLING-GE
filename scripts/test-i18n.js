@@ -34,6 +34,9 @@ assert.equal(T('hi', 'FOR-001 texte libre'), 'FOR-001 texte libre');
     ['en', 'Mars', 'Mars'],
     ['zh', 'Sam', 'Sam'],
     ['en', 'Aucun mètre foré ce jour. Sous-traitants et maintenance non encore inclus.', 'No metres drilled this day. Subcontractors and maintenance not yet included.'],
+    ['en', 'Rapport journalier de forage · lundi 28 décembre 2026', 'Daily drilling report · Monday 28 December 2026'],
+    ['zh', 'Total 320 m nouveaux + 20 m reforés · 2 machine(s) · 3,75 L/m', '新钻合计 320 m + 重钻 20 m · 2 台设备 · 3,75 L/m'],
+    ['en', 'Rapport de la réunion hebdo', 'Rapport de la réunion hebdo'],
     ['en', 'Fiche inconnue que personne ne connaît', 'Fiche inconnue que personne ne connaît']
 ].forEach(function (c) {
     window.ForageI18n.setLocale(c[0]);
