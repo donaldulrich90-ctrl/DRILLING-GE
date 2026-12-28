@@ -66,7 +66,10 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
     // Réalisé d'après la SAISIE JOURNALIÈRE (source de vérité) : même foreuse (id exact), même date,
     // même poste (programme « journée » = tous les postes du jour).
     async function attachDailyActuals(eid, program, tasks) {
-        const rows = await qAll('SELECT machineId, shift, data FROM dailyDataRecords WHERE enterpriseId = ? AND date = ?', [eid, program.date]);
+        const rows = await qAll(
+            // dailyDataRecords n'a pas d'enterpriseId : le cloisonnement passe par la foreuse.
+            'SELECT d.machineId, d.shift, d.data FROM dailyDataRecords d JOIN drills dr ON dr.id = d.machineId WHERE dr.enterpriseId = ? AND d.date = ?',
+            [eid, program.date]);
         const byDrill = {};
         for (const r of rows) {
             if (program.shift && String(r.shift || '') !== String(program.shift)) continue;
@@ -95,12 +98,14 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             sql: `INSERT INTO shift_program_tasks
                   (programId, drillId, operatorEmployeeId, operatorName, operatorRole, location, patternId,
                    plannedMeters, plannedHoles, priority, instructions, hseNotes, status, orderIndex,
-                   taskType, maintenanceType, estimatedHours, maintenanceScheduleId, helperEmployeeId, helperName, issue)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?)`,
+                   taskType, maintenanceType, estimatedHours, maintenanceScheduleId, helperEmployeeId, helperName, issue,
+                   operatorCompany, helperCompany)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             params: [programId, t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
                      t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
                      t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId,
-                     t.helperEmployeeId, t.helperName, t.issue]
+                     t.helperEmployeeId, t.helperName, t.issue,
+                     t.operatorCompany, t.helperCompany]
         };
     }
 
@@ -138,6 +143,9 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
             // Aide-foreur (forage) ou mécaniciens qui assistent (maintenance) ; panne à réparer.
             helperEmployeeId: t.helperEmployeeId ? parseInt(t.helperEmployeeId, 10) : null,
             helperName: String(t.helperName || '').trim().slice(0, 200),
+            // Entreprise d'appartenance (la nôtre, un sous-traitant ou un client).
+            operatorCompany: String(t.operatorCompany || '').trim().slice(0, 160),
+            helperCompany: String(t.helperName || '').trim() ? String(t.helperCompany || '').trim().slice(0, 160) : '',
             issue: taskType === 'maintenance' ? String(t.issue || '').trim().slice(0, 500) : ''
         };
     }
@@ -396,12 +404,13 @@ module.exports = function registerShiftProgramRoutes(app, { db, getEnterpriseId 
                      location = ?, patternId = ?, plannedMeters = ?, plannedHoles = ?,
                      priority = ?, instructions = ?, hseNotes = ?, orderIndex = ?,
                      taskType = ?, maintenanceType = ?, estimatedHours = ?, maintenanceScheduleId = ?,
-                     helperEmployeeId = ?, helperName = ?, issue = ?
+                     helperEmployeeId = ?, helperName = ?, issue = ?,
+                     operatorCompany = ?, helperCompany = ?
                  WHERE id = ? AND programId = ?`,
                 [t.drillId, t.operatorEmployeeId, t.operatorName, t.operatorRole, t.location, t.patternId,
                  t.plannedMeters, t.plannedHoles, t.priority, t.instructions, t.hseNotes, t.orderIndex,
                  t.taskType, t.maintenanceType, t.estimatedHours, t.maintenanceScheduleId,
-                 t.helperEmployeeId, t.helperName, t.issue,
+                 t.helperEmployeeId, t.helperName, t.issue, t.operatorCompany, t.helperCompany,
                  taskId, id]
             );
             await qRun(`UPDATE shift_programs SET updatedAt = datetime('now') WHERE id = ?`, [id]);

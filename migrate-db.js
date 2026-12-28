@@ -498,6 +498,8 @@ const migrations = [
     { name: 'shift_program_tasks.helperEmployeeId', sql: `ALTER TABLE shift_program_tasks ADD COLUMN helperEmployeeId INTEGER` },
     { name: 'shift_program_tasks.helperName', sql: `ALTER TABLE shift_program_tasks ADD COLUMN helperName TEXT DEFAULT ''` },
     { name: 'shift_program_tasks.issue', sql: `ALTER TABLE shift_program_tasks ADD COLUMN issue TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.operatorCompany', sql: `ALTER TABLE shift_program_tasks ADD COLUMN operatorCompany TEXT DEFAULT ''` },
+    { name: 'shift_program_tasks.helperCompany', sql: `ALTER TABLE shift_program_tasks ADD COLUMN helperCompany TEXT DEFAULT ''` },
     { name: 'stock_locations.seedCentral', sql: `
         INSERT INTO stock_locations (enterpriseId, name, kind, siteId, isActive, notes)
         SELECT e.id,
@@ -539,40 +541,33 @@ function checkDone() {
         db.run(`INSERT OR IGNORE INTO enterprises (id, name, slug, currency) VALUES (1, 'GOOD ENGINEERS-DRILL', 'good-engineers', 'EUR')`, function() {
             db.run(`DELETE FROM users WHERE username = 'admin'`, function() {
                 db.run(`INSERT OR IGNORE INTO users (username, password, passwordHash, role, name, enterpriseId, restrictions, notes) VALUES (?, '', ?, 'platform_owner', 'Gestion abonnements SaaS', NULL, '{}', 'Créer entreprises, abonnements et utilisateurs plateforme (mode partagé)')`, ['gestion_abonnements', initialPlatformHash], function() {
+                    let platformAccountCreated = this.changes > 0;
                     db.run(`INSERT OR IGNORE INTO users (username, password, passwordHash, role, name, enterpriseId, restrictions, notes) VALUES (?, '', ?, 'platform_owner', 'Propriétaire plateforme', NULL, '{}', 'Gestion des abonnements entreprises')`, ['proprietaire', initialPlatformHash], function() {
+                        if (this.changes > 0) platformAccountCreated = true;
                         function finishPlatform() {
                             db.run('PRAGMA foreign_keys = ON');
                             db.close((err) => {
                                 if (err) console.error('Erreur fermeture:', err);
                                 else {
                                     console.log('\n✨ Migration terminée! Mot de passe plateforme fourni par INITIAL_PLATFORM_PASSWORD.');
-                                    if (!process.env.INITIAL_PLATFORM_PASSWORD) console.log('Mot de passe initial généré : ' + initialPlatformPassword);
+                                    if (platformAccountCreated && !process.env.INITIAL_PLATFORM_PASSWORD) console.log('Mot de passe initial généré : ' + initialPlatformPassword);
                                 }
                             });
                         }
                         // --- Récupération de l'accès propriétaire plateforme ---
-                        // (a) Si RESET_PLATFORM_OWNER est défini : sa valeur devient le nouveau
-                        //     mot de passe (ou INITIAL_PLATFORM_PASSWORD si c'est un simple
-                        //     drapeau 1/true/on/yes, sinon le mot de passe de secours).
-                        // (b) Sinon : réinitialisation AUTOMATIQUE, UNE SEULE FOIS, vers un mot
-                        //     de passe de secours connu, tant qu'un marqueur n'existe pas sur le
-                        //     volume de données. Une fois appliquée, elle n'est plus jamais
-                        //     rejouée (le marqueur est écrit) et n'écrase donc pas un mot de
-                        //     passe que vous changerez ensuite.
+                        // Uniquement sur demande explicite, via RESET_PLATFORM_OWNER : sa valeur
+                        // devient le nouveau mot de passe. Simple drapeau (1/true/on/yes) :
+                        // INITIAL_PLATFORM_PASSWORD, sinon un mot de passe aléatoire affiché dans
+                        // les journaux. Aucun mot de passe ne figure dans le code.
                         // N'altère aucune donnée métier : UPDATE du seul passwordHash de 2 comptes.
-                        var _resetMarker = path.join(path.dirname(DB_PATH), '.owner_reset_v1');
-                        var _RECOVERY_PWD = 'GEDrilling2026';
-                        function _applyOwnerReset(newPass, note, markerPath) {
+                        function _applyOwnerReset(newPass, note) {
                             var hash = bcrypt.hashSync(newPass, 10);
                             db.run(
                                 "UPDATE users SET passwordHash = ?, password = '' WHERE username IN ('proprietaire','gestion_abonnements')",
                                 [hash],
                                 function (uErr) {
                                     if (uErr) console.error('🔑 Réinitialisation propriétaire échouée:', uErr.message);
-                                    else {
-                                        console.log('🔑 ' + note + ' (' + this.changes + ' compte(s)).');
-                                        if (markerPath) { try { fs.writeFileSync(markerPath, new Date().toISOString() + '\n'); } catch (e) {} }
-                                    }
+                                    else console.log('🔑 ' + note + ' (' + this.changes + ' compte(s)).');
                                     finishPlatform();
                                 }
                             );
@@ -580,10 +575,9 @@ function checkDone() {
                         var _rpo = process.env.RESET_PLATFORM_OWNER ? String(process.env.RESET_PLATFORM_OWNER) : '';
                         if (_rpo && _rpo.toLowerCase() !== 'off') {
                             var _isFlag = ['1', 'true', 'on', 'yes'].indexOf(_rpo.toLowerCase()) >= 0;
-                            var _newPass = _isFlag ? (process.env.INITIAL_PLATFORM_PASSWORD || _RECOVERY_PWD) : _rpo;
-                            _applyOwnerReset(_newPass, "Mot de passe plateforme réinitialisé via RESET_PLATFORM_OWNER — connectez-vous puis retirez la variable", null);
-                        } else if (!fs.existsSync(_resetMarker)) {
-                            _applyOwnerReset(_RECOVERY_PWD, "Réinitialisation automatique unique — identifiant 'proprietaire', mot de passe '" + _RECOVERY_PWD + "' (À CHANGER après connexion)", _resetMarker);
+                            var _newPass = _isFlag ? initialPlatformPassword : _rpo;
+                            if (_isFlag && !process.env.INITIAL_PLATFORM_PASSWORD) console.log('🔑 Nouveau mot de passe plateforme généré : ' + _newPass);
+                            _applyOwnerReset(_newPass, "Mot de passe plateforme réinitialisé via RESET_PLATFORM_OWNER — connectez-vous puis retirez la variable");
                         } else {
                             finishPlatform();
                         }

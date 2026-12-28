@@ -29,14 +29,14 @@ raw.exec(`
   CREATE TABLE maintenanceSchedules (id INTEGER PRIMARY KEY);
   CREATE TABLE maintenanceHistory (id INTEGER PRIMARY KEY AUTOINCREMENT, enterpriseId INTEGER, scheduleId INTEGER, machineId TEXT,
     date TEXT, type TEXT, description TEXT, cost REAL, duration REAL, technician TEXT, notes TEXT);
-  CREATE TABLE dailyDataRecords (id INTEGER PRIMARY KEY AUTOINCREMENT, enterpriseId INTEGER, date TEXT, machineId TEXT, shift TEXT, data TEXT);
   INSERT INTO enterprises VALUES (4, 'WAUD'), (5, 'AUTRE');
   INSERT INTO sites VALUES (1, 'Bomboré', 'BOM', 4), (9, 'Site autre', 'X', 5);
   INSERT INTO employees VALUES (11, 'KABORE', 4);
-  INSERT INTO drills VALUES ('W-DR07', 4), ('W-DR10', 4);
+  INSERT INTO drills VALUES ('W-DR07', 4), ('W-DR10', 4), ('X-DR01', 5);
 `);
 const init = fs.readFileSync(path.join(__dirname, '..', 'init-db.js'), 'utf8');
-for (const t of ['shift_programs', 'shift_program_tasks']) {
+// Vrai schéma (init-db.js) : une colonne inventée ici masquerait une erreur 500 en production.
+for (const t of ['shift_programs', 'shift_program_tasks', 'dailyDataRecords']) {
     const m = init.match(new RegExp('CREATE TABLE IF NOT EXISTS ' + t + ' \\(([\\s\\S]*?)\\n        \\)'));
     raw.exec('CREATE TABLE ' + t + ' (' + m[1] + ')');
 }
@@ -74,8 +74,8 @@ function call(method, url, { role = 'superviseur', eid = 4, body = {} } = {}) {
     assert.strictEqual((await call('POST', '/api/shift-programs', { body: { date: '2026-12-12', shift: 'day', siteId: 9 } })).status, 400, 'site d\'une autre entreprise refusé');
     // Création par le superviseur
     const c = await call('POST', '/api/shift-programs', { body: { date: '2026-12-12', shift: 'day', siteId: 1, tasks: [
-        { drillId: 'W-DR07', operatorEmployeeId: 11, operatorName: 'KABORE', helperEmployeeId: 11, helperName: 'ZONGO', plannedMeters: 300, plannedHoles: 20, issue: 'ignoré (forage)' },
-        { drillId: 'W-DR10', operatorName: 'OUEDRAOGO', plannedMeters: 250 },
+        { drillId: 'W-DR07', operatorEmployeeId: 11, operatorName: 'KABORE', helperEmployeeId: 11, helperName: 'ZONGO', operatorCompany: ' WAUD Drilling ', helperCompany: 'FAEST', plannedMeters: 300, plannedHoles: 20, issue: 'ignoré (forage)' },
+        { drillId: 'W-DR10', operatorName: 'OUEDRAOGO', helperCompany: 'Sans aide', plannedMeters: 250 },
         { drillId: 'W-DR10', taskType: 'maintenance', maintenanceType: 'graissage', estimatedHours: 2, operatorName: 'ILBOUDO', helperName: 'KIENTEGA, SOME', issue: 'Fuite flexible' }
     ] } });
     assert.strictEqual(c.status, 201); const pid = c.body.id;
@@ -83,6 +83,8 @@ function call(method, url, { role = 'superviseur', eid = 4, body = {} } = {}) {
     let g = await call('GET', '/api/shift-programs/' + pid);
     const [tDrill, tDrill2, tMaint] = g.body.tasks;
     assert.strictEqual(tDrill.helperName, 'ZONGO'); assert.strictEqual(tDrill.helperEmployeeId, 11); assert.strictEqual(tDrill.issue, '');
+    assert.strictEqual(tDrill.operatorCompany, 'WAUD Drilling'); assert.strictEqual(tDrill.helperCompany, 'FAEST');
+    assert.strictEqual(tDrill2.helperCompany, '', 'pas d\'entreprise sans aide');
     assert.strictEqual(tMaint.helperName, 'KIENTEGA, SOME'); assert.strictEqual(tMaint.issue, 'Fuite flexible');
     // Un foreur ne change pas le statut d'un brouillon (non publié)
     assert.strictEqual((await call('PUT', `/api/shift-programs/${pid}/tasks/${tDrill.id}`, { role: 'foreur', body: { status: 'in_progress' } })).status, 409);
@@ -96,10 +98,10 @@ function call(method, url, { role = 'superviseur', eid = 4, body = {} } = {}) {
     g = await call('GET', '/api/shift-programs/' + pid);
     assert.ok(g.body.tasks[0].startedAt, 'heure de démarrage enregistrée (datetime(\'now\'))');
     // Réalisé : la saisie journalière fait foi (poste de jour seulement ; la nuit n'est pas comptée)
-    raw.exec(`INSERT INTO dailyDataRecords (enterpriseId, date, machineId, shift, data) VALUES
-      (4, '2026-12-12', 'W-DR07', 'day', '{"metersDrilled":312.5,"holesCount":21}'),
-      (4, '2026-12-12', 'W-DR07', 'night', '{"metersDrilled":100,"holesCount":5}'),
-      (5, '2026-12-12', 'W-DR07', 'day', '{"metersDrilled":999}')`);
+    raw.exec(`INSERT INTO dailyDataRecords (date, machineId, shift, data) VALUES
+      ('2026-12-12', 'W-DR07', 'day', '{"metersDrilled":312.5,"holesCount":21}'),
+      ('2026-12-12', 'W-DR07', 'night', '{"metersDrilled":100,"holesCount":5}'),
+      ('2026-12-12', 'X-DR01', 'day', '{"metersDrilled":999}')`);
     await call('PUT', `/api/shift-programs/${pid}/tasks/${tDrill.id}`, { role: 'foreur', body: { status: 'done', actualMeters: 280 } });
     g = await call('GET', '/api/shift-programs/' + pid);
     const d0 = g.body.tasks.find((t) => t.id === tDrill.id);

@@ -1031,6 +1031,8 @@ db.serialize(() => {
             helperEmployeeId INTEGER,
             helperName TEXT DEFAULT '',
             issue TEXT DEFAULT '',
+            operatorCompany TEXT DEFAULT '',
+            helperCompany TEXT DEFAULT '',
             createdAt TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (programId) REFERENCES shift_programs(id) ON DELETE CASCADE,
             FOREIGN KEY (operatorEmployeeId) REFERENCES employees(id),

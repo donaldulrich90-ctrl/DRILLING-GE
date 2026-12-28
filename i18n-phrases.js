@@ -4698,5 +4698,10 @@ window.FORAGE_PHRASES = [
     ["{n} h {*}", "{n} h {*}", "{n} h {*}", "{n} h {*}"],
     ["Objectif journalier", "Daily target", "每日目标", "दैनिक लक्ष्य"],
     ["{n} L/m", "{n} L/m", "{n} L/m", "{n} L/m"],
-    ["Coûts réels des maintenances complétées", "Actual costs of completed maintenance jobs", "已完成维护的实际成本", "पूर्ण रखरखाव की वास्तविक लागत"]
+    ["Coûts réels des maintenances complétées", "Actual costs of completed maintenance jobs", "已完成维护的实际成本", "पूर्ण रखरखाव की वास्तविक लागत"],
+    ["Entreprise de l'opérateur", "Operator's company", "操作员所属公司", "ऑपरेटर की कंपनी"],
+    ["Entreprise de l'aide-foreur", "Driller assistant's company", "钻工助手所属公司", "सहायक ड्रिलर की कंपनी"],
+    ["Entreprise du technicien", "Technician's company", "技术员所属公司", "तकनीशियन की कंपनी"],
+    ["Entreprise des autres mécaniciens / aides", "Company of the other mechanics / assistants", "其他机械师 / 助手所属公司", "अन्य मैकेनिक / सहायकों की कंपनी"],
+    ["Choisir ou saisir l'entreprise", "Choose or type the company", "选择或输入公司", "कंपनी चुनें या लिखें"]
 ];
