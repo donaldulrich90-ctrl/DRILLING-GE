@@ -185,6 +185,7 @@ async function main() {
                     currency: 'XOF',
                     maxUsers: 10,
                     maxSites: 3,
+                    activityDomains: ['surface'],
                     firstUserUsername: username,
                     firstUserPassword: password,
                     firstUserName: `Admin ${suffix.toUpperCase()}`,
