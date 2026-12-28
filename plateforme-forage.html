@@ -44,6 +44,7 @@
     <!-- Chart.js : local d'abord (hors-ligne), repli CDN si indisponible (en ligne) -->
     <script src="vendor/chart.umd.min.js"></script>
     <script>if(typeof Chart==='undefined'){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';document.head.appendChild(s);}</script>
+    <script src="i18n-phrases.js"></script>
     <script src="i18n.js"></script>
     <script src="api-client.js"></script>
     <style>
@@ -1258,7 +1259,7 @@
     <!-- Page de connexion GEDRILLING -->
     <div id="loginModal" class="ged-login-root">
         <div class="ged-login-layout">
-            <section class="ged-login-hero" aria-label="GEDRILLING">
+            <section class="ged-login-hero" aria-label="GEDRILLING" data-no-i18n>
                 <div class="ged-login-brand">
                     <span class="ged-login-mark" aria-hidden="true">GE</span>
                     <div>
@@ -26185,7 +26186,9 @@
             var yearStart = year + '-01-01', yearEnd = year + '-12-31';
             var records = (all || []).filter(function (r) {
                 if (!r || !r.date || isDailyRecordIncompleteDraft(r)) return false;
-                return r.date >= yearStart && r.date <= yearEnd;
+                // Année minière : même coupure que le tableau mensuel, sinon les jours
+                // après la coupure de décembre compteraient au total sans apparaître dans un mois.
+                return String(miningMonthKey(r.date, _siteIdForDrill(r.machineId))).slice(0, 4) === String(year);
             });
 
             var dec = function (v, dd) { if (v == null || !isFinite(Number(v))) return 'N/A'; return Number(v).toLocaleString('fr-FR', { minimumFractionDigits: dd == null ? 0 : dd, maximumFractionDigits: dd == null ? 2 : dd }); };
@@ -26255,10 +26258,7 @@
             // HSE : incidents de l'année si registre disponible
             var hseIncidents = 0;
             try {
-                var hseReg = (typeof window !== 'undefined' && window.hseIncidents) ? window.hseIncidents : (typeof hseIncidentsList !== 'undefined' ? hseIncidentsList : null);
-                if (Array.isArray(hseReg)) {
-                    hseIncidents = hseReg.filter(function (x) { return x && x.date && x.date >= yearStart && x.date <= yearEnd; }).length;
-                }
+                hseIncidents = (getHSEData().incidents || []).filter(function (x) { return x && x.date && x.date >= yearStart && x.date <= yearEnd; }).length;
             } catch (e) {}
 
             // RH : effectif courant (meilleur signal sans date de départ fiable)
@@ -26402,7 +26402,7 @@
             var companyName = getReportBrandSubscriberName();
             var projectLabel = getReportProjectLabel(records);
             var metaRows = [
-                [{ label: 'Projet / site :', value: projectLabel }, { label: 'Année civile :', value: String(year) }, { label: 'Jours produits :', value: String(nbDays) }],
+                [{ label: 'Projet / site :', value: projectLabel }, { label: 'Année (mois miniers) :', value: String(year) }, { label: 'Jours produits :', value: String(nbDays) }],
                 [{ label: 'Facturé :', value: fmtMoney(invTotal) }, { label: 'Encaissé :', value: fmtMoney(payTotal) }, { label: 'Impayés :', value: fmtMoney(overdueTotal) }]
             ];
             var generatedAt = new Date().toLocaleString('fr-FR');
