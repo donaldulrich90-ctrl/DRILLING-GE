@@ -4062,7 +4062,7 @@
                     <div class="mb-4">
                         <label class="block text-slate-400 mb-2">Machine *</label>
                         <select id="maintenanceMachineId" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                            <option value="">Sélectionner une machine</option>
+                            <option value="" data-i18n="w2.select_machine">Sélectionner une machine</option>
                         </select>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -4473,9 +4473,9 @@
         <div id="dailyEntryModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-start sm:items-center justify-center z-[100] hidden overflow-y-auto py-4 sm:py-8">
             <div class="bg-slate-800 p-6 sm:p-8 rounded-xl border border-slate-700 w-full max-w-2xl my-2 sm:my-8 max-h-[calc(100vh-2rem)] flex flex-col shadow-2xl">
                 <div class="flex justify-between items-center mb-4 shrink-0">
-                    <h2 class="text-xl sm:text-2xl font-bold pr-2">📅 Saisie journalière</h2>
+                    <h2 class="text-xl sm:text-2xl font-bold pr-2" data-i18n="w2.daily_header">📅 Saisie journalière</h2>
                     <div class="flex items-center gap-2">
-                        <button type="button" onclick="openReportPhotoExtractor()" class="bg-purple-700 hover:bg-purple-600 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" title="Remplir les champs depuis une photo de rapport papier">📷 Photo → Rapport</button>
+                        <button type="button" onclick="openReportPhotoExtractor()" class="bg-purple-700 hover:bg-purple-600 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1" title="Remplir les champs depuis une photo de rapport papier" data-i18n="w2.photo_to_report">📷 Photo → Rapport</button>
                         <button type="button" onclick="closeDailyEntryModal()" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
                     </div>
                 </div>
@@ -4483,7 +4483,7 @@
                     <!-- Bandeau « Programme de poste » (rempli dynamiquement si une tâche est prévue pour date×shift×machine) -->
                     <div id="dailyEntryShiftProgramBanner" class="hidden mb-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/5 shrink-0"></div>
                     <div class="daily-entry-context py-3 mb-3 bg-slate-900/60 border border-slate-600 rounded-lg shrink-0 space-y-3">
-                        <p class="text-slate-400 text-xs font-medium">Identifiez le poste. Pré-enregistrez à tout moment, puis complétez la saisie avant de la terminer.</p>
+                        <p class="text-slate-400 text-xs font-medium" data-i18n="w2.shift_intro">Identifiez le poste. Pré-enregistrez à tout moment, puis complétez la saisie avant de la terminer.</p>
                     <div class="daily-entry-context-fields">
                         <div>
                             <label class="block text-slate-400 mb-1 text-sm" data-i18n="w1.date_required">Date *</label>
@@ -4492,15 +4492,15 @@
                         <div>
                             <label class="block text-slate-400 mb-1 text-sm">Machine *</label>
                             <select id="dailyEntryMachineId" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" required onchange="onDailyEntryContextChanged(); updateDailyEntryShiftConstraints(); updateDailyEntryModalSummary();">
-                                <option value="">Sélectionner une machine</option>
+                                <option value="" data-i18n="w2.select_machine">Sélectionner une machine</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-1 text-sm">Shift / Équipe</label>
+                            <label class="block text-slate-400 mb-1 text-sm" data-i18n="w2.shift_team">Shift / Équipe</label>
                             <select id="dailyEntryShift" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" onchange="onDailyEntryShiftChanged(); updateDailyEntryModalSummary();">
-                                <option value="">Journée complète (2 équipes, 24 h nominales)</option>
-                                <option value="day">Jour — 6h à 18h (12 h)</option>
-                                <option value="night">Nuit — 18h à 6h (12 h)</option>
+                                <option value="" data-i18n="w2.shift_fullday">Journée complète (2 équipes, 24 h nominales)</option>
+                                <option value="day" data-i18n="w2.shift_day">Jour — 6h à 18h (12 h)</option>
+                                <option value="night" data-i18n="w2.shift_night">Nuit — 18h à 6h (12 h)</option>
                             </select>
                             <p class="text-xs text-slate-400 mt-1">Jour et Nuit ont chacun leur saisie. Enregistrez le poste avant d’en choisir un autre.</p>
                         </div>
@@ -4510,7 +4510,7 @@
 
                     <div id="dailyEntryAuditBanner" class="hidden mb-3 px-4 py-2 rounded-lg border text-sm"></div>
                     <div id="dailyEntryErrorBanner" class="hidden mb-3 px-4 py-3 rounded-lg text-sm font-semibold shrink-0 bg-red-900/80 border border-red-400 text-red-50"></div>
-                    <div id="dailyEntrySaveStatus" class="mb-3 text-sm shrink-0" role="status" aria-live="polite">Nouveau poste — aucune donnée enregistrée.</div>
+                    <div id="dailyEntrySaveStatus" class="mb-3 text-sm shrink-0" role="status" aria-live="polite" data-i18n="w2.new_shift_empty">Nouveau poste — aucune donnée enregistrée.</div>
                     <div id="dailyEntryCollabBanner" class="mb-3 text-sm shrink-0 hidden" style="border-radius:10px;padding:8px 12px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.5);color:#ede9fe"></div>
 
                     <div class="overflow-y-auto flex-1 min-h-0 pr-1 space-y-4 pb-2">
@@ -4523,13 +4523,13 @@
                                 <option value="production">Production</option>
                                 <option value="drainage">Drainage</option>
                                 <option value="injection">Injection</option>
-                                <option value="geotechnique">Géotechnique</option>
+                                <option value="geotechnique" data-i18n="w2.geotechnical">Géotechnique</option>
                                 <option value="eau">Forage d'eau</option>
                                 <option value="autre">Autre</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Type de roche / matériau *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.rock_type_required">Type de roche / matériau *</label>
                             <select id="dailyEntryMaterialType" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                                 <option value="" data-i18n="w1.select">Sélectionner</option>
                                 <option value="FrM">FrM — Fresh Material</option>
@@ -4538,7 +4538,7 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Type de bit utilisé *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.bit_type_required">Type de bit utilisé *</label>
                             <select id="dailyEntryBitType" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                                 <option value="" data-i18n="w1.select">Sélectionner</option>
                                 <option value="carbure-76">Bit Carbure 76mm (3")</option>
@@ -4566,9 +4566,9 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <div>
                                 <label class="block text-slate-200 font-semibold">Bits utilisés et métrage <span class="text-slate-400 font-normal text-sm">— optionnel</span></label>
-                                <p class="text-xs text-slate-400">Si plusieurs bits sont utilisés sur le poste (ex. 127 mm sur 1 m puis 115 mm), indiquez le métrage foré par chaque bit. Les prix peuvent différer selon le diamètre.</p>
+                                <p class="text-xs text-slate-400" data-i18n="w2.bits_hint">Si plusieurs bits sont utilisés sur le poste (ex. 127 mm sur 1 m puis 115 mm), indiquez le métrage foré par chaque bit. Les prix peuvent différer selon le diamètre.</p>
                             </div>
-                            <button type="button" id="dailyEntryAddBitButton" onclick="addDailyEntryBitRow()" class="bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded text-sm">+ Ajouter un bit</button>
+                            <button type="button" id="dailyEntryAddBitButton" onclick="addDailyEntryBitRow()" class="bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded text-sm" data-i18n="w2.add_bit">+ Ajouter un bit</button>
                         </div>
                         <div id="dailyEntryBitsContainer" class="space-y-2"></div>
                         <p id="dailyEntryBitsTotal" class="text-xs text-cyan-300 mt-2">Total par bit : 0 m</p>
@@ -4587,28 +4587,28 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <div>
                                 <label class="block text-slate-200 font-semibold">Trous travaillés pendant le poste <span id="dailyEntryHolesCount" class="text-cyan-300 font-normal text-sm">(0)</span></label>
-                                <p class="text-xs text-slate-400">Choisissez dans le plan, saisissez un identifiant ou générez-le. Le total par trou alimente les mètres nouveaux ; renseignez le reforage séparément ci-dessous.</p>
+                                <p class="text-xs text-slate-400" data-i18n="w2.hole_pick_hint">Choisissez dans le plan, saisissez un identifiant ou générez-le. Le total par trou alimente les mètres nouveaux ; renseignez le reforage séparément ci-dessous.</p>
                             </div>
-                            <button type="button" id="dailyEntryAddHoleButton" onclick="addDailyEntryHoleRow()" class="bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded text-sm">+ Ajouter un trou</button>
+                            <button type="button" id="dailyEntryAddHoleButton" onclick="addDailyEntryHoleRow()" class="bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded text-sm" data-i18n="w2.add_hole">+ Ajouter un trou</button>
                         </div>
                         <div id="dailyEntryHolesContainer" class="space-y-2"></div>
-                        <p id="dailyEntryHolesTotal" class="text-xs text-cyan-300 mt-2">Total affecté : 0 m</p>
+                        <p id="dailyEntryHolesTotal" class="text-xs text-cyan-300 mt-2" data-i18n="w2.total_assigned_zero">Total affecté : 0 m</p>
                         <div class="mt-3 pt-3 border-t border-slate-700">
                             <label class="block text-slate-300 text-sm font-semibold mb-1" for="dailyEntryHolesCountManual">Nombre de trous forés <span class="text-slate-500 font-normal">— optionnel</span></label>
                             <input type="number" id="dailyEntryHolesCountManual" class="w-full md:w-48 bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm" step="1" min="0" placeholder="Ex. 24">
-                            <p class="text-slate-500 text-xs mt-1">Si vous ne listez pas chaque trou ci-dessus, indiquez simplement le nombre total de trous forés sur le poste. Ce nombre est utilisé dans le rapport.</p>
+                            <p class="text-slate-500 text-xs mt-1" data-i18n="w2.holes_count_hint">Si vous ne listez pas chaque trou ci-dessus, indiquez simplement le nombre total de trous forés sur le poste. Ce nombre est utilisé dans le rapport.</p>
                         </div>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" data-daily-production-fields>
                         <div>
-                            <label class="block text-slate-400 mb-2" for="dailyEntryMeters">Mètres nouveaux (m) *</label>
+                            <label class="block text-slate-400 mb-2" for="dailyEntryMeters" data-i18n="w2.new_meters_required">Mètres nouveaux (m) *</label>
                             <input type="number" id="dailyEntryMeters" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.1" min="0" required placeholder="0.0" oninput="updateDailyEntryKpiPreview()" onchange="updateDailyEntryKpiPreview()">
                         </div>
                         <div>
                             <label class="block text-slate-400 mb-2">Heures machine (fonctionnement) *</label>
                             <input type="number" id="dailyEntryHours" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.1" min="0" max="24" required placeholder="0.0" oninput="updateDailyEntryKpiPreview()" onchange="updateDailyEntryKpiPreview()">
-                            <p class="text-slate-500 text-xs mt-1">Pour L/h, L/m et taux d’utilisation de la disponibilité.</p>
+                            <p class="text-slate-500 text-xs mt-1" data-i18n="w2.avail_hint">Pour L/h, L/m et taux d’utilisation de la disponibilité.</p>
                         </div>
                     </div>
                     <div class="border border-sky-700/40 rounded-lg p-4 bg-slate-900/30 mb-4">
@@ -4634,9 +4634,9 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                             <div>
                                 <h4 class="text-sm font-semibold text-amber-300">Autre(s) zone(s) du poste <span class="text-slate-500 font-normal">— optionnel</span></h4>
-                                <p class="text-xs text-slate-500">Si la foreuse a travaillé sur <b>deux espaces différents</b> pendant ce poste, ajoutez la 2ᵉ zone ici avec son propre métrage, heures, reforage et flushing. Les champs ci-dessus = <b>zone 1</b> ; le <b>total du poste = somme des zones</b>.</p>
+                                <p class="text-xs text-slate-500">Si la foreuse a travaillé sur <b data-i18n="w2.two_spaces">deux espaces différents</b> pendant ce poste, ajoutez la 2ᵉ zone ici avec son propre métrage, heures, reforage et flushing. Les champs ci-dessus = <b>zone 1</b> ; le <b>total du poste = somme des zones</b>.</p>
                             </div>
-                            <button type="button" id="dailyEntryAddZoneButton" onclick="addDailyEntryZoneRow()" class="bg-amber-700 hover:bg-amber-600 px-3 py-2 rounded text-sm whitespace-nowrap">+ Ajouter une zone</button>
+                            <button type="button" id="dailyEntryAddZoneButton" onclick="addDailyEntryZoneRow()" class="bg-amber-700 hover:bg-amber-600 px-3 py-2 rounded text-sm whitespace-nowrap" data-i18n="w2.add_zone">+ Ajouter une zone</button>
                         </div>
                         <div id="dailyEntryZonesContainer" class="space-y-3 mt-2"></div>
                     </div>
@@ -4647,7 +4647,7 @@
                         </summary>
                         <div class="px-4 pb-4 pt-0 grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-slate-400 mb-2">Compteur carburant (L) — début</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w2.fuel_start">Compteur carburant (L) — début</label>
                                 <input type="number" id="dailyEntryCounterStart" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.1" min="0" placeholder="Début de shift" oninput="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();" onchange="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();">
                             </div>
                             <div>
@@ -4655,17 +4655,17 @@
                                 <input type="number" id="dailyEntryCounterEnd" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.1" min="0" placeholder="Fin de shift" oninput="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();" onchange="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();">
                             </div>
                             <div class="md:col-span-2">
-                                <p class="text-slate-500 text-xs">Si les <strong class="text-slate-300">litres chargés</strong> ne sont pas renseignés, la consommation du shift = <strong class="text-slate-300">max(0, début − fin)</strong>. Sinon les litres chargés priment.</p>
+                                <p class="text-slate-500 text-xs">Si les <strong class="text-slate-300" data-i18n="w2.litres_loaded">litres chargés</strong> ne sont pas renseignés, la consommation du shift = <strong class="text-slate-300" data-i18n="w2.max_zero_calc">max(0, début − fin)</strong>. Sinon les litres chargés priment.</p>
                             </div>
                         </div>
                     </details>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2 border-t border-slate-600 pt-4">
                         <div class="md:col-span-2">
                             <label class="block text-slate-300 text-sm font-semibold mb-1">Compteur marteau (DTH / percussion)</label>
-                            <p class="text-slate-500 text-xs mb-2">Index début et fin du shift : la différence est calculée automatiquement.</p>
+                            <p class="text-slate-500 text-xs mb-2" data-i18n="w2.index_hint">Index début et fin du shift : la différence est calculée automatiquement.</p>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Marteau — début (index)</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.hammer_start">Marteau — début (index)</label>
                             <input type="number" id="dailyEntryHammerStart" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.01" min="0" placeholder="Ex. 1250" oninput="updateDailyEntryCounterDeltas()" onchange="updateDailyEntryCounterDeltas()">
                         </div>
                         <div>
@@ -4673,41 +4673,41 @@
                             <input type="number" id="dailyEntryHammerEnd" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.01" min="0" placeholder="Ex. 1320" oninput="updateDailyEntryCounterDeltas()" onchange="updateDailyEntryCounterDeltas()">
                         </div>
                         <div class="md:col-span-2 flex flex-wrap items-center gap-3 text-sm">
-                            <span class="text-slate-400">Différence marteau :</span>
+                            <span class="text-slate-400" data-i18n="w2.hammer_diff">Différence marteau :</span>
                             <span id="dailyEntryHammerDelta" class="text-amber-300 font-mono font-semibold">—</span>
-                            <span class="text-slate-500 text-xs">(fin − début)</span>
+                            <span class="text-slate-500 text-xs" data-i18n="w2.end_minus_start">(fin − début)</span>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div class="md:col-span-2">
-                            <label class="block text-slate-300 text-sm font-semibold mb-1">Compteur horamètre (heures moteur / machine)</label>
-                            <p class="text-slate-500 text-xs mb-2">Relevés début et fin de shift : différence en heures. Vous pouvez la recopier dans « Heures machine » pour les indicateurs.</p>
+                            <label class="block text-slate-300 text-sm font-semibold mb-1" data-i18n="w2.hour_meter_h">Compteur horamètre (heures moteur / machine)</label>
+                            <p class="text-slate-500 text-xs mb-2" data-i18n="w2.horameter_hint">Relevés début et fin de shift : différence en heures. Vous pouvez la recopier dans « Heures machine » pour les indicateurs.</p>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Horamètre — début (h)</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.horameter_start">Horamètre — début (h)</label>
                             <input type="number" id="dailyEntryHoursCounterStart" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.01" min="0" placeholder="Ex. 15234.2" oninput="updateDailyEntryCounterDeltas()" onchange="updateDailyEntryCounterDeltas()">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Horamètre — fin (h)</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.horameter_end">Horamètre — fin (h)</label>
                             <input type="number" id="dailyEntryHoursCounterEnd" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.01" min="0" placeholder="Ex. 15242.5" oninput="updateDailyEntryCounterDeltas()" onchange="updateDailyEntryCounterDeltas()">
                         </div>
                         <div class="md:col-span-2 flex flex-wrap items-center gap-3 text-sm">
-                            <span class="text-slate-400">Différence horamètre :</span>
+                            <span class="text-slate-400" data-i18n="w2.horameter_diff">Différence horamètre :</span>
                             <span id="dailyEntryHoursCounterDelta" class="text-sky-300 font-mono font-semibold">—</span>
                             <button type="button" onclick="applyHoursCounterDeltaToMachineHours()" class="text-xs bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded border border-slate-500">Reporter Δ dans « Heures machine »</button>
                         </div>
                     </div>
                     <div id="dailyEntryKpiBox" class="mb-4 p-3 rounded-lg border border-slate-600 bg-slate-900/40 text-sm">
-                        <div class="font-semibold text-slate-300 mb-2">Disponibilité et utilisation (shift)</div>
+                        <div class="font-semibold text-slate-300 mb-2" data-i18n="w2.avail_use">Disponibilité et utilisation (shift)</div>
                         <ul id="dailyEntryKpiText" class="text-slate-400 space-y-1 list-disc list-inside text-xs">
-                            <li>Choisissez l’équipe (jour / nuit) et renseignez les heures machine et les arrêts pour afficher les indicateurs.</li>
+                            <li data-i18n="w2.shift_crew_hint">Choisissez l’équipe (jour / nuit) et renseignez les heures machine et les arrêts pour afficher les indicateurs.</li>
                         </ul>
                     </div>
 
                     <div class="mb-4 p-4 bg-amber-900/20 rounded-lg border border-amber-700/50">
                         <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
                             <div>
-                                <label class="block text-amber-200 font-semibold">Temps d’arrêt <span id="dailyEntryStoppagesCount" class="text-amber-300 font-normal text-sm">(0)</span> <span class="text-slate-400 font-normal text-sm">(par shift — blast, déplacement, manque de trou, etc.)</span></label>
+                                <label class="block text-amber-200 font-semibold">Temps d’arrêt <span id="dailyEntryStoppagesCount" class="text-amber-300 font-normal text-sm">(0)</span> <span class="text-slate-400 font-normal text-sm" data-i18n="w2.downtime_hint">(par shift — blast, déplacement, manque de trou, etc.)</span></label>
                                 <p class="text-slate-400 text-xs mt-1">Saisissez une durée en heures, ou indiquez Début et Fin pour la calculer. Un arrêt encore en cours peut être pré-enregistré avec son heure de début seule. Pour terminer le poste, complétez les arrêts : heures machine + arrêts doivent totaliser 12 h (jour/nuit) ou 24 h (journée complète).</p>
                             </div>
                             <div class="text-right">
@@ -4717,12 +4717,12 @@
                             </div>
                         </div>
                         <div id="dailyEntryStoppagesContainer" class="space-y-2"></div>
-                        <button type="button" id="dailyEntryAddStoppageBtn" onclick="addDailyEntryStoppageRow()" class="mt-3 bg-amber-700 hover:bg-amber-600 px-4 py-2 rounded-lg text-sm font-semibold">+ Ajouter un temps d’arrêt</button>
+                        <button type="button" id="dailyEntryAddStoppageBtn" onclick="addDailyEntryStoppageRow()" class="mt-3 bg-amber-700 hover:bg-amber-600 px-4 py-2 rounded-lg text-sm font-semibold" data-i18n="w2.add_downtime">+ Ajouter un temps d’arrêt</button>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Litres de carburant chargés (L)</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w2.fuel_filled">Litres de carburant chargés (L)</label>
                             <input type="number" id="dailyEntryFuelAdded" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" step="0.1" min="0" placeholder="Ex. volume mis en reservoir pendant le shift" oninput="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();" onchange="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();">
                             <p class="text-slate-500 text-xs mt-1"><strong class="text-slate-300">Consommation du shift</strong> = ce volume (sauf case « plein initial » : conso. = 0). Pas besoin de saisir la consommation : elle est déduite automatiquement.</p>
                         </div>
@@ -4739,8 +4739,8 @@
                         </div>
                     </div>
                     <div id="dailyEntryFuelDerivedBox" class="mb-4 p-3 rounded-lg border border-amber-700/40 bg-amber-950/20 text-sm hidden">
-                        <div class="text-amber-200 font-semibold mb-1">Consommation calculée (bilan du shift)</div>
-                        <p class="text-slate-400 text-xs mb-2">Égale aux litres chargés, ou au Δ réservoir si vous utilisez uniquement les relevés optionnels.</p>
+                        <div class="text-amber-200 font-semibold mb-1" data-i18n="w2.fuel_consumption">Consommation calculée (bilan du shift)</div>
+                        <p class="text-slate-400 text-xs mb-2" data-i18n="w2.fuel_equals">Égale aux litres chargés, ou au Δ réservoir si vous utilisez uniquement les relevés optionnels.</p>
                         <div>
                             <span id="dailyEntryFuelDerivedValue" class="text-white font-mono text-base">—</span>
                             <span class="text-slate-400"> L</span>
@@ -4748,7 +4748,7 @@
                     </div>
 
                     <div class="mb-4 p-4 bg-slate-700 rounded-lg border border-slate-600">
-                        <label class="block text-slate-300 mb-3 font-semibold">Changements effectués</label>
+                        <label class="block text-slate-300 mb-3 font-semibold" data-i18n="w2.changes_made">Changements effectués</label>
                         <div class="space-y-2">
                             <label class="flex items-center cursor-pointer">
                                 <input type="checkbox" id="dailyEntryBitChanged" class="mr-2 w-4 h-4 text-blue-600 bg-slate-600 border-slate-500 rounded focus:ring-blue-500">
@@ -4770,22 +4770,22 @@
                     </div>
 
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Détails des changements (optionnel)</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w2.changes_details">Détails des changements (optionnel)</label>
                         <textarea id="dailyEntryChangesDetails" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Détails sur les changements effectués (nombre de bits/tiges changés, raisons, etc.)"></textarea>
                     </div>
 
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Notes générales (optionnel)</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w2.general_notes">Notes générales (optionnel)</label>
                         <textarea id="dailyEntryNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Notes sur la journée de travail, incidents, observations..."></textarea>
                     </div>
 
                     </div>
 
                     <div class="daily-entry-footer shrink-0 pt-4 mt-2 border-t border-slate-600">
-                        <button type="button" id="dailyEntryDraftButton" onclick="saveDailyEntryDraft({keepOpen:true})" class="px-4 py-2 rounded-lg font-semibold">Pré-enregistrer</button>
-                        <button type="submit" id="dailyEntryCompleteButton" class="bg-green-600 px-4 py-2 rounded-lg font-semibold">Terminer la saisie</button>
+                        <button type="button" id="dailyEntryDraftButton" onclick="saveDailyEntryDraft({keepOpen:true})" class="px-4 py-2 rounded-lg font-semibold" data-i18n="w2.pre_save">Pré-enregistrer</button>
+                        <button type="submit" id="dailyEntryCompleteButton" class="bg-green-600 px-4 py-2 rounded-lg font-semibold" data-i18n="w2.finalize_entry">Terminer la saisie</button>
                         <button type="button" id="dailyEntryMidshiftButton" onclick="generateMidshiftReportFromEntry()" class="px-4 py-2 rounded-lg font-semibold" data-i18n="w1.midshift_report">Rapport de mi-poste</button>
-                        <button type="button" id="dailyEntryDeleteRecordBtn" class="hidden bg-red-800 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold text-white whitespace-nowrap" onclick="deleteCurrentDailyEntryRecord()">🗑️ Supprimer cette saisie</button>
+                        <button type="button" id="dailyEntryDeleteRecordBtn" class="hidden bg-red-800 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold text-white whitespace-nowrap" onclick="deleteCurrentDailyEntryRecord()" data-i18n="w2.delete_entry">🗑️ Supprimer cette saisie</button>
                         <button type="button" onclick="closeDailyEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
