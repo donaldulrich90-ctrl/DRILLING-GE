@@ -1312,7 +1312,7 @@
                         <div class="ged-login-input-wrap ged-login-password-wrap">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
                             <input type="password" id="loginPassword" class="ged-login-input" autocomplete="current-password" placeholder="Entrez votre mot de passe" data-i18n-placeholder="login.password_placeholder" onkeypress="if(event.key==='Enter') handleLogin()">
-                            <button type="button" class="ged-login-password-toggle" onclick="toggleLoginPassword()" aria-controls="loginPassword">Afficher</button>
+                            <button type="button" class="ged-login-password-toggle" onclick="toggleLoginPassword()" aria-controls="loginPassword" data-i18n="w1.show">Afficher</button>
                         </div>
                     </div>
                     <div class="ged-login-remember">
@@ -1476,7 +1476,7 @@
             <div id="gedDashCompany" class="hidden items-center gap-4 mb-5 p-4 rounded-xl border border-slate-700 bg-slate-800/60">
                 <img id="gedDashCompanyLogo" src="/ge-logo.png" alt="" class="object-contain bg-white rounded-lg p-1.5" style="height:56px;max-width:170px;">
                 <div>
-                    <p class="text-[10px] font-bold tracking-[0.2em] uppercase text-slate-500">Entreprise</p>
+                    <p class="text-[10px] font-bold tracking-[0.2em] uppercase text-slate-500" data-i18n="w1.enterprise">Entreprise</p>
                     <p id="gedDashCompanyName" class="text-xl font-extrabold text-white">—</p>
                 </div>
             </div>
@@ -1662,7 +1662,7 @@
                     </div>
                     <div class="flex items-center gap-3 flex-wrap">
                         <select id="dailyProfitPeriod" class="bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" onchange="renderDailyProfitability()">
-                            <option value="jour">Jour</option>
+                            <option value="jour" data-i18n="w1.day2">Jour</option>
                             <option value="mining">Mois minier</option>
                         </select>
                         <select id="dailyProfitMachine" class="bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" onchange="renderDailyProfitability()">
@@ -1934,7 +1934,7 @@
                     <p class="text-slate-400 text-sm mt-1">Paiement mensuel = tarif × usage réel, moins les back-charges · justificatifs joints · montants en FCFA</p>
                 </div>
                 <div class="flex items-center gap-2">
-                    <label class="text-xs text-slate-400 font-semibold uppercase tracking-wide">Période</label>
+                    <label class="text-xs text-slate-400 font-semibold uppercase tracking-wide" data-i18n="w1.period">Période</label>
                     <input type="month" id="stPeriod" class="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm" onchange="stReload()">
                 </div>
             </div>
@@ -2083,7 +2083,7 @@
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Adresse</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.address">Adresse</label>
                         <input type="text" id="clientAddress" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
@@ -2092,7 +2092,7 @@
                             <input type="text" id="clientPostalCode" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Ville</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.city">Ville</label>
                             <input type="text" id="clientCity" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                         </div>
                         <div>
@@ -2112,7 +2112,7 @@
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Email *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.email_required">Email *</label>
                             <input type="email" id="clientEmail" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                         </div>
                         <div>
@@ -2121,7 +2121,7 @@
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Site web</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.website">Site web</label>
                         <input type="text" id="clientWebsite" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                     </div>
                     <div class="mb-4 p-4 rounded-lg border border-slate-600 bg-slate-900/30">
@@ -2129,11 +2129,11 @@
                         <p class="text-slate-500 text-xs mb-3">Prénom, nom et fonction du responsable côté donneur d’ordre.</p>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div>
-                                <label class="block text-slate-400 mb-1 text-xs">Prénom</label>
+                                <label class="block text-slate-400 mb-1 text-xs" data-i18n="w1.firstname">Prénom</label>
                                 <input type="text" id="clientSignatoryFirstName" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm">
                             </div>
                             <div>
-                                <label class="block text-slate-400 mb-1 text-xs">Nom</label>
+                                <label class="block text-slate-400 mb-1 text-xs" data-i18n="w1.name">Nom</label>
                                 <input type="text" id="clientSignatoryLastName" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm">
                             </div>
                             <div>
@@ -2144,7 +2144,7 @@
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Devise *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.currency_required">Devise *</label>
                             <select id="clientCurrency" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                                 <option value="EUR">EUR (Euros)</option>
                                 <option value="USD">USD (Dollars)</option>
@@ -2193,13 +2193,13 @@
                             <div>
                                 <input type="file" id="clientLogoInput" accept="image/*" class="hidden" onchange="previewClientLogo()">
                                 <button type="button" onclick="document.getElementById('clientLogoInput').click()" class="ged-btn-primary px-4 py-2 rounded">Choisir logo</button>
-                                <button type="button" onclick="clearClientLogo()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded ml-2">Supprimer</button>
+                                <button type="button" onclick="clearClientLogo()" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded ml-2" data-i18n="w1.delete">Supprimer</button>
                             </div>
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeClientModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeClientModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2250,8 +2250,8 @@
                         <p class="text-slate-500 text-xs mt-1">Si la machine appartient à un sous-traitant, sélectionne-le pour le suivi.</p>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeAddDrillModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeAddDrillModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2290,8 +2290,8 @@
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeDrillStatusModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeDrillStatusModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2310,15 +2310,15 @@
                         <select id="linkDrillSelect" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required></select>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Contrat</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.contract">Contrat</label>
                         <select id="linkContractSelect" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                             <option value="">Aucun — délier</option>
                         </select>
                         <p class="text-xs text-slate-500 mt-1">Les mètres saisis en saisie journalière sur cette foreuse seront proposés sur la facture mensuelle (tarif du contrat).</p>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeLinkDrillContractModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeLinkDrillContractModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2339,7 +2339,7 @@
                         <p class="text-slate-500 text-xs mt-1">Modifiable tant que le numéro reste unique pour votre organisation.</p>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Client *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.client_required">Client *</label>
                         <select id="invoiceClient" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="onInvoiceClientOrCurrencyChange(); populateInvoiceContractSelect();">
                             <option value="">Sélectionner un client</option>
                         </select>
@@ -2378,10 +2378,10 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Statut</label>
                             <select id="invoiceStatus" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
-                                <option value="pending">En attente</option>
+                                <option value="pending" data-i18n="w1.pending_state">En attente</option>
                                 <option value="partial">Partiellement payée</option>
-                                <option value="paid">Payée</option>
-                                <option value="overdue">Impayée</option>
+                                <option value="paid" data-i18n="w1.paid">Payée</option>
+                                <option value="overdue" data-i18n="w1.unpaid">Impayée</option>
                             </select>
                         </div>
                         <div class="md:col-span-2">
@@ -2458,7 +2458,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" id="invoiceSubmitBtn">Enregistrer la facture</button>
-                        <button type="button" onclick="closeInvoiceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="button" onclick="closeInvoiceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2473,7 +2473,7 @@
                 </div>
                 <form onsubmit="saveSite(event)">
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Client *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.client_required">Client *</label>
                         <select id="siteClient" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required></select>
                     </div>
                     <div class="mb-4">
@@ -2481,21 +2481,21 @@
                         <input type="text" id="siteName" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required placeholder="Ex: Site Tamba - Zone 1">
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Adresse</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.address">Adresse</label>
                         <input type="text" id="siteAddress" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Adresse du site">
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Ville</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.city">Ville</label>
                             <input type="text" id="siteCity" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Ville">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Région</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.region">Région</label>
                             <input type="text" id="siteRegion" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Région">
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Pays</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.country">Pays</label>
                         <input type="text" id="siteCountry" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Pays">
                     </div>
                     <div class="mb-4">
@@ -2511,8 +2511,8 @@
                         <p class="text-xs text-slate-500 mt-2">1 = mois calendaire (1er → fin du mois). Sinon, le mois minier va du jour choisi du mois précédent à la veille du jour choisi (ex. 26 → du 26 au 25). S'applique aux rapports mensuels, au revenu et à la facturation de ce site.</p>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeSiteModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeSiteModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2528,7 +2528,7 @@
                 <form id="contractForm" onsubmit="saveContract(event)">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Client *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.client_required">Client *</label>
                             <select id="contractClient" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="updateContractCurrency(); updateContractSites();">
                                 <option value="">Sélectionner un client</option>
                             </select>
@@ -2581,7 +2581,7 @@
                         <button type="button" onclick="addContractRate()" class="ged-btn-primary px-4 py-2 rounded text-sm">+ Ajouter une prestation</button>
                         <label class="flex items-start gap-2 mt-3 text-sm text-slate-300">
                             <input type="checkbox" id="contractBillRedrill" class="rounded border-slate-500 mt-0.5">
-                            <span>Facturer les mètres <strong>reforés</strong> (au même tarif que les mètres nouveaux). Décoché : les reforés ne génèrent pas de revenu.</span>
+                            <span>Facturer les mètres <strong data-i18n="w1.redrilled">reforés</strong> (au même tarif que les mètres nouveaux). Décoché : les reforés ne génèrent pas de revenu.</span>
                         </label>
                     </div>
                     <datalist id="fgmRolesList">
@@ -2637,10 +2637,10 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Statut</label>
                             <select id="contractStatus" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
-                                <option value="active">Actif</option>
-                                <option value="pending">En attente</option>
-                                <option value="completed">Terminé</option>
-                                <option value="cancelled">Annulé</option>
+                                <option value="active" data-i18n="w1.active">Actif</option>
+                                <option value="pending" data-i18n="w1.pending_state">En attente</option>
+                                <option value="completed" data-i18n="w1.completed">Terminé</option>
+                                <option value="cancelled" data-i18n="w1.cancelled">Annulé</option>
                             </select>
                         </div>
                     </div>
@@ -2655,7 +2655,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer le contrat</button>
-                        <button type="button" onclick="closeContractModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="button" onclick="closeContractModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2705,8 +2705,8 @@
                         <textarea id="fpBlockDescription" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Zone, coordonnées, remarques..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="document.getElementById('fpBlockModal').classList.add('hidden')" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="document.getElementById('fpBlockModal').classList.add('hidden')" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2799,7 +2799,7 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2 text-sm">Opérateur</label>
+                            <label class="block text-slate-400 mb-2 text-sm" data-i18n="w1.operator">Opérateur</label>
                             <input type="text" id="fpHoleOperator" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Nom de l'opérateur">
                         </div>
                     </div>
@@ -2809,7 +2809,7 @@
                             <input type="date" id="fpHoleStartDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2 text-sm">Date fin</label>
+                            <label class="block text-slate-400 mb-2 text-sm" data-i18n="w1.date_end">Date fin</label>
                             <input type="date" id="fpHoleEndDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                         </div>
                     </div>
@@ -2818,8 +2818,8 @@
                         <textarea id="fpHoleNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Problèmes rencontrés, observations géologiques..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="document.getElementById('fpHoleModal').classList.add('hidden')" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="document.getElementById('fpHoleModal').classList.add('hidden')" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2834,19 +2834,19 @@
                 </div>
                 <form id="expenseForm" onsubmit="saveExpense(event)">
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Description *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.description_required">Description *</label>
                         <input type="text" id="expenseDescription" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required placeholder="Ex: Maintenance équipement, Transport, etc.">
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Montant *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.amount_required">Montant *</label>
                             <div class="flex gap-2">
                                 <input type="number" id="expenseAmount" class="flex-1 bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" step="0.01" placeholder="0.00" required>
                                 <span class="text-slate-400 py-2">EUR</span>
                             </div>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Date *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.date_required">Date *</label>
                             <input type="date" id="expenseDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                         </div>
                     </div>
@@ -2864,9 +2864,9 @@
                             <optgroup label="Administration">
                                 <option value="Internet">Internet / Télécommunications</option>
                                 <option value="Bureau">Fournitures bureau</option>
-                                <option value="Carburant">Carburant</option>
+                                <option value="Carburant" data-i18n="w1.fuel">Carburant</option>
                                 <option value="Assurance">Assurance</option>
-                                <option value="Formation">Formation</option>
+                                <option value="Formation" data-i18n="w1.training">Formation</option>
                             </optgroup>
                             <option value="Autre">Autre</option>
                         </select>
@@ -2876,8 +2876,8 @@
                         <textarea id="expenseNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Détails supplémentaires..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeExpenseModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeExpenseModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -2923,11 +2923,11 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Shift / Poste</label>
                             <select id="siteMealShift" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
-                                <option value="jour">Jour</option>
+                                <option value="jour" data-i18n="w1.day2">Jour</option>
                                 <option value="nuit">Nuit</option>
                                 <option value="matin">Matin</option>
                                 <option value="apresmidi">Après-midi</option>
-                                <option value="journee">Journée</option>
+                                <option value="journee" data-i18n="w1.day">Journée</option>
                             </select>
                         </div>
                         <div>
@@ -2946,7 +2946,7 @@
                             <p class="text-xs text-slate-500 mt-1">= plats × prix/plat (modifiable)</p>
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Devise</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.currency">Devise</label>
                             <select id="siteMealCurrency" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                                 <option value="XOF">XOF</option>
                                 <option value="USD">USD</option>
@@ -3003,15 +3003,15 @@
                             <input type="text" id="employeeName" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required placeholder="Prénom Nom">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Rôle *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.role_required">Rôle *</label>
                             <select id="employeeRole" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="onEmployeeRoleChange()">
                                 <option value="">Sélectionner un rôle</option>
                                 <optgroup label="Rôles existants (forage)">
                                     <option value="Foreur">Foreur</option>
                                     <option value="Aide foreur">Aide foreur</option>
-                                    <option value="Superviseur">Superviseur</option>
+                                    <option value="Superviseur" data-i18n="w1.supervisor_role">Superviseur</option>
                                     <option value="Santé sécurité">Santé sécurité</option>
-                                    <option value="Ingénieur">Ingénieur</option>
+                                    <option value="Ingénieur" data-i18n="w1.engineer_role">Ingénieur</option>
                                     <option value="Gestionnaire">Gestionnaire</option>
                                 </optgroup>
                                 <optgroup label="Direction &amp; administration">
@@ -3032,7 +3032,7 @@
                                     <option value="Informaticien / Responsable IT">Informaticien / Responsable IT</option>
                                 </optgroup>
                                 <optgroup label="Géologie &amp; exploration">
-                                    <option value="Géologue">Géologue</option>
+                                    <option value="Géologue" data-i18n="w1.role_geologist">Géologue</option>
                                     <option value="Géologue d'exploration">Géologue d'exploration</option>
                                     <option value="Géologue de production">Géologue de production</option>
                                     <option value="Aide-géologue">Aide-géologue</option>
@@ -3044,7 +3044,7 @@
                                 <optgroup label="Topographie">
                                     <option value="Topographe">Topographe</option>
                                     <option value="Aide-topographe">Aide-topographe</option>
-                                    <option value="Géomètre">Géomètre</option>
+                                    <option value="Géomètre" data-i18n="w1.role_surveyor">Géomètre</option>
                                 </optgroup>
                                 <optgroup label="Opérations minières">
                                     <option value="Surintendant de mine">Surintendant de mine</option>
@@ -3128,7 +3128,7 @@
                                     <option value="Acheteur">Acheteur</option>
                                     <option value="Gestionnaire de stock">Gestionnaire de stock</option>
                                     <option value="Magasinier">Magasinier</option>
-                                    <option value="Agent de pesée / bascule">Agent de pesée / bascule</option>
+                                    <option value="Agent de pesée / bascule" data-i18n="w1.weighbridge_operator">Agent de pesée / bascule</option>
                                     <option value="Pompiste">Pompiste</option>
                                     <option value="Chauffeur">Chauffeur</option>
                                 </optgroup>
@@ -3163,7 +3163,7 @@
                                 <option value="Maintenance &amp; atelier">Maintenance &amp; atelier</option>
                                 <option value="HSE / SST &amp; environnement">HSE / SST &amp; environnement</option>
                                 <option value="Logistique &amp; approvisionnement">Logistique &amp; approvisionnement</option>
-                                <option value="Sécurité">Sécurité</option>
+                                <option value="Sécurité" data-i18n="w1.safety">Sécurité</option>
                                 <option value="Support &amp; vie de base">Support &amp; vie de base</option>
                         </select>
                         <p class="text-xs text-slate-500 mt-1">Service / département où la personne est affectée.</p>
@@ -3200,7 +3200,7 @@
                                 <label class="block text-slate-400 mb-1 text-xs">Type d'engin opéré</label>
                                 <select id="employeeEnginType" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm">
                                     <option value="">— Non applicable —</option>
-                                    <option value="Foreuse">Foreuse</option>
+                                    <option value="Foreuse" data-i18n="w1.rig">Foreuse</option>
                                     <option value="Excavatrice / pelle">Excavatrice / pelle</option>
                                     <option value="Chargeuse">Chargeuse</option>
                                     <option value="Bulldozer">Bulldozer</option>
@@ -3223,8 +3223,8 @@
                             <div>
                                 <label class="block text-slate-400 mb-1 text-xs">En tant que</label>
                                 <select id="employeeMachineRole" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm">
-                                    <option value="operateur">Opérateur</option>
-                                    <option value="aide">Aide</option>
+                                    <option value="operateur" data-i18n="w1.operator">Opérateur</option>
+                                    <option value="aide" data-i18n="w1.help_word">Aide</option>
                                 </select>
                             </div>
                             <div>
@@ -3236,7 +3236,7 @@
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Email</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.email">Email</label>
                             <input type="email" id="employeeEmail" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="email@example.com">
                         </div>
                         <div>
@@ -3252,15 +3252,15 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Statut *</label>
                             <select id="employeeStatus" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                                <option value="active">Actif</option>
+                                <option value="active" data-i18n="w1.active">Actif</option>
                                 <option value="inactive">Inactif</option>
-                                <option value="leave">Congé</option>
-                                <option value="terminated">Terminé</option>
+                                <option value="leave" data-i18n="w1.leave">Congé</option>
+                                <option value="terminated" data-i18n="w1.completed">Terminé</option>
                             </select>
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Adresse</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.address">Adresse</label>
                         <textarea id="employeeAddress" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Adresse complète..."></textarea>
                     </div>
                     <div class="mb-4">
@@ -3299,7 +3299,7 @@
                                 <select id="employeeMaritalStatus" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                                     <option value="">— Non renseigné</option>
                                     <option value="Célibataire">Célibataire</option>
-                                    <option value="Marié(e)">Marié(e)</option>
+                                    <option value="Marié(e)" data-i18n="w1.married">Marié(e)</option>
                                     <option value="Divorcé(e)">Divorcé(e)</option>
                                     <option value="Veuf/Veuve">Veuf/Veuve</option>
                                 </select>
@@ -3317,7 +3317,7 @@
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                             <div>
-                                <label class="block text-slate-400 mb-2">Numéro CNSS</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w1.cnss_number">Numéro CNSS</label>
                                 <input type="text" id="employeeCNSS" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="ex. 01234567890">
                             </div>
                             <div>
@@ -3347,8 +3347,8 @@
                     </div>
 
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeEmployeeModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeEmployeeModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3400,7 +3400,7 @@
                         </div>
                         <div class="grid grid-cols-2 gap-4 mb-4">
                             <div>
-                                <label class="block text-slate-400 mb-2">Unité</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w1.unit">Unité</label>
                                 <input type="text" id="newArticleUnit" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" value="unité" placeholder="unité, kg, L, etc.">
                             </div>
                             <div>
@@ -3419,7 +3419,7 @@
                             <input type="number" id="entryPrice" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" step="0.01" required onchange="calculateEntryTotal()">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Devise *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.currency_required">Devise *</label>
                             <select id="entryCurrency" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" onchange="calculateEntryTotal()">
                                 <option value="XOF">FCFA (XOF)</option>
                                 <option value="USD">Dollar (USD)</option>
@@ -3428,7 +3428,7 @@
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Fournisseur</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.supplier">Fournisseur</label>
                         <input type="text" id="entrySupplier" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Nom du fournisseur">
                     </div>
                     <div class="mb-4">
@@ -3447,7 +3447,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer l'entrée</button>
-                        <button type="button" onclick="closeStockEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="button" onclick="closeStockEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3509,7 +3509,7 @@
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" class="flex-1 bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold">Enregistrer la sortie</button>
-                        <button type="button" onclick="closeStockExitModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="button" onclick="closeStockExitModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3545,15 +3545,15 @@
                             <input type="password" id="accountPassword" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required placeholder="••••••••">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Rôle *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w1.role_required">Rôle *</label>
                             <select id="accountRole" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="onAccountRoleChange()">
                                 <option value="">Sélectionner un rôle</option>
                                 <option value="admin">Administrateur général</option>
                                 <option value="foreur">Foreur</option>
                                 <option value="aideforeur">Aide foreur</option>
-                                <option value="superviseur">Superviseur</option>
+                                <option value="superviseur" data-i18n="w1.supervisor_role">Superviseur</option>
                                 <option value="santesecurite">Santé sécurité</option>
-                                <option value="ingenieur">Ingénieur</option>
+                                <option value="ingenieur" data-i18n="w1.engineer_role">Ingénieur</option>
                                 <option value="gestionnaire">Gestionnaire</option>
                             </select>
                         </div>
@@ -3576,9 +3576,9 @@
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictConnections" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Connexions</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictAssignments" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Assignations</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictMaintenance" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Maintenance</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictBitSharpening" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Affûtage des bits</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictBitSharpening" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.bit_sharpening_h2">Affûtage des bits</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictConsumables" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Consommables</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictInventory" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Stocks</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictInventory" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.stocks">Stocks</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictHSE" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Santé & sécurité</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictSouterrain" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Mine souterraine</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictCarriere" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Carrière à ciel ouvert</span></label>
@@ -3589,17 +3589,17 @@
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictProjectOverview" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Pilotage projet</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictPlanification" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Planification & suivi</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictBesoins" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Expression de besoin</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictReports" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Rapports</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictReports" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.reports">Rapports</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictRentabilite" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Rentabilité consommables</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictDepensesPM" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Dépenses PM</span></label>
                             </div>
-                            <p class="text-[11px] font-bold tracking-wider text-slate-400 uppercase mt-1">Gestion</p>
+                            <p class="text-[11px] font-bold tracking-wider text-slate-400 uppercase mt-1" data-i18n="w1.management">Gestion</p>
                             <div class="space-y-2 pl-1">
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictContracts" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Gestion des Contrats</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictClients" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Clients</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictSites" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Sites</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictInvoices" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Factures</span></label>
-                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictPayments" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Paiements</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictClients" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.clients">Clients</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictSites" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.sites">Sites</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictInvoices" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.invoices">Factures</span></label>
+                                <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictPayments" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300" data-i18n="w1.payments">Paiements</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictRevenue" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Revenus</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictSoustraitants" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Sous-traitants</span></label>
                                 <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="restrictFleetLight" class="w-4 h-4 text-blue-600 rounded"><span class="text-slate-300">Flotte véhicules légers</span></label>
@@ -3640,8 +3640,8 @@
                         <textarea id="accountNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Notes sur le compte..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeAccountModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeAccountModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3668,8 +3668,8 @@
                         <input type="password" id="changePasswordConfirm" autocomplete="new-password" minlength="6" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeChangePasswordModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeChangePasswordModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3686,7 +3686,7 @@
                 <div id="planPricesModalBody" class="space-y-4"></div>
                 <div class="flex gap-2 mt-6">
                     <button type="button" onclick="savePlanPricesModal()" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="billing.plan_save_both">Enregistrer tarifs et onglets</button>
-                    <button type="button" onclick="closePlanPricesModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Fermer</button>
+                    <button type="button" onclick="closePlanPricesModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.close">Fermer</button>
                 </div>
             </div>
         </div>
@@ -3720,17 +3720,17 @@
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Adresse</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.address">Adresse</label>
                                     <input type="text" id="newEntAddress" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Rue, BP…">
                                 </div>
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Ville</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.city">Ville</label>
                                     <input type="text" id="newEntCity" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Ville">
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Pays</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.country">Pays</label>
                                     <input type="text" id="newEntCountry" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Ex. Burkina Faso">
                                 </div>
                                 <div>
@@ -3850,7 +3850,7 @@
                     </div>
                     <div class="flex flex-wrap gap-3 mt-8 pt-5 border-t border-slate-600">
                         <button type="submit" class="bg-green-600 hover:bg-green-700 px-6 py-2.5 rounded-lg font-semibold text-white">Créer l’entreprise</button>
-                        <button type="button" onclick="closeNewEnterpriseModal()" class="bg-slate-600 hover:bg-slate-500 px-6 py-2.5 rounded-lg text-white">Annuler</button>
+                        <button type="button" onclick="closeNewEnterpriseModal()" class="bg-slate-600 hover:bg-slate-500 px-6 py-2.5 rounded-lg text-white" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -3885,17 +3885,17 @@
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Adresse</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.address">Adresse</label>
                                     <input type="text" id="editEntAddress" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Rue, BP…">
                                 </div>
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Ville</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.city">Ville</label>
                                     <input type="text" id="editEntCity" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Ville">
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-slate-400 text-sm mb-1">Pays</label>
+                                    <label class="block text-slate-400 text-sm mb-1" data-i18n="w1.country">Pays</label>
                                     <input type="text" id="editEntCountry" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" placeholder="Ex. Burkina Faso">
                                 </div>
                                 <div>
@@ -4044,8 +4044,8 @@
                         <p class="text-xs text-slate-500 mt-2">Minimum 6 caractères si vous définissez un mot de passe. L’identifiant doit être unique sur toute la plateforme.</p>
                     </div>
                     <div class="flex flex-wrap gap-3 mt-8 pt-5 border-t border-slate-600">
-                        <button type="submit" class="bg-green-600 hover:bg-green-700 px-6 py-2.5 rounded-lg font-semibold text-white">Enregistrer</button>
-                        <button type="button" onclick="closeEditEnterpriseModal()" class="bg-slate-600 hover:bg-slate-500 px-6 py-2.5 rounded-lg text-white">Annuler</button>
+                        <button type="submit" class="bg-green-600 hover:bg-green-700 px-6 py-2.5 rounded-lg font-semibold text-white" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeEditEnterpriseModal()" class="bg-slate-600 hover:bg-slate-500 px-6 py-2.5 rounded-lg text-white" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4086,7 +4086,7 @@
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Description *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.description_required">Description *</label>
                         <input type="text" id="maintenanceDescription" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required placeholder="Ex: Révision générale, Changement huile, Inspection filtres...">
                     </div>
                     <div class="mb-4 border-t border-slate-600 pt-4">
@@ -4098,7 +4098,7 @@
                                     <option value="hours">Heures d'utilisation</option>
                                     <option value="days">Jours calendaires</option>
                                     <option value="meters">Mètres forés</option>
-                                    <option value="months">Mois</option>
+                                    <option value="months" data-i18n="w1.month">Mois</option>
                                 </select>
                             </div>
                             <div>
@@ -4119,7 +4119,7 @@
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Assigné à</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.assigned_to">Assigné à</label>
                         <select id="maintenanceAssignedTo" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                             <option value="">Non assigné</option>
                         </select>
@@ -4129,8 +4129,8 @@
                         <textarea id="maintenanceNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Notes additionnelles..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeMaintenanceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeMaintenanceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4154,7 +4154,7 @@
                         <input type="number" id="completeHours" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" step="0.1" value="0">
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Coût (€)</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w1.cost_eur">Coût (€)</label>
                         <input type="number" id="completeCost" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" step="0.01" placeholder="0.00">
                     </div>
                     <div class="mb-4">
@@ -4172,8 +4172,8 @@
                         <textarea id="completeNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="3" placeholder="Détails de la maintenance effectuée..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeCompleteMaintenanceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeCompleteMaintenanceModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4202,8 +4202,8 @@
                         <input type="date" id="assignmentStartDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeAssignmentModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeAssignmentModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4247,7 +4247,7 @@
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                             <div>
-                                <label class="block text-slate-400 mb-2">Adresse IP / Host *</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w1.ip_host_required">Adresse IP / Host *</label>
                                 <input type="text" id="connectionHost" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="192.168.1.100">
                             </div>
                             <div>
@@ -4269,8 +4269,8 @@
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeConnectionModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeConnectionModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4298,8 +4298,8 @@
                         <textarea id="depthNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Notes sur le métrage..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeDepthModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeDepthModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4335,8 +4335,8 @@
                         <textarea id="telemetryManualNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Relevé terrain, capteur, etc."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeTelemetryManualModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeTelemetryManualModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4378,8 +4378,8 @@
                         <textarea id="fuelNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Notes..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeFuelModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeFuelModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4415,8 +4415,8 @@
                         <textarea id="oilNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Notes..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeOilModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeOilModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4462,8 +4462,8 @@
                         <textarea id="filterNotes" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" rows="2" placeholder="Notes..."></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button>
-                        <button type="button" onclick="closeFilterModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w1.save">Enregistrer</button>
+                        <button type="button" onclick="closeFilterModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4486,7 +4486,7 @@
                         <p class="text-slate-400 text-xs font-medium">Identifiez le poste. Pré-enregistrez à tout moment, puis complétez la saisie avant de la terminer.</p>
                     <div class="daily-entry-context-fields">
                         <div>
-                            <label class="block text-slate-400 mb-1 text-sm">Date *</label>
+                            <label class="block text-slate-400 mb-1 text-sm" data-i18n="w1.date_required">Date *</label>
                             <input type="date" id="dailyEntryDate" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white" required onchange="onDailyEntryContextChanged(); updateDailyEntryShiftConstraints(); updateDailyEntryModalSummary();">
                         </div>
                         <div>
@@ -4518,7 +4518,7 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Type de forage *</label>
                             <select id="dailyEntryDrillingType" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                                <option value="">Sélectionner</option>
+                                <option value="" data-i18n="w1.select">Sélectionner</option>
                                 <option value="exploration">Exploration</option>
                                 <option value="production">Production</option>
                                 <option value="drainage">Drainage</option>
@@ -4531,7 +4531,7 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Type de roche / matériau *</label>
                             <select id="dailyEntryMaterialType" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                                <option value="">Sélectionner</option>
+                                <option value="" data-i18n="w1.select">Sélectionner</option>
                                 <option value="FrM">FrM — Fresh Material</option>
                                 <option value="TrM">TrM — Transition Material</option>
                                 <option value="OxM">OxM — Oxide Material</option>
@@ -4540,7 +4540,7 @@
                         <div>
                             <label class="block text-slate-400 mb-2">Type de bit utilisé *</label>
                             <select id="dailyEntryBitType" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                                <option value="">Sélectionner</option>
+                                <option value="" data-i18n="w1.select">Sélectionner</option>
                                 <option value="carbure-76">Bit Carbure 76mm (3")</option>
                                 <option value="carbure-89">Bit Carbure 89mm (3.5")</option>
                                 <option value="carbure-102">Bit Carbure 102mm (4")</option>
@@ -4784,9 +4784,9 @@
                     <div class="daily-entry-footer shrink-0 pt-4 mt-2 border-t border-slate-600">
                         <button type="button" id="dailyEntryDraftButton" onclick="saveDailyEntryDraft({keepOpen:true})" class="px-4 py-2 rounded-lg font-semibold">Pré-enregistrer</button>
                         <button type="submit" id="dailyEntryCompleteButton" class="bg-green-600 px-4 py-2 rounded-lg font-semibold">Terminer la saisie</button>
-                        <button type="button" id="dailyEntryMidshiftButton" onclick="generateMidshiftReportFromEntry()" class="px-4 py-2 rounded-lg font-semibold">Rapport de mi-poste</button>
+                        <button type="button" id="dailyEntryMidshiftButton" onclick="generateMidshiftReportFromEntry()" class="px-4 py-2 rounded-lg font-semibold" data-i18n="w1.midshift_report">Rapport de mi-poste</button>
                         <button type="button" id="dailyEntryDeleteRecordBtn" class="hidden bg-red-800 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold text-white whitespace-nowrap" onclick="deleteCurrentDailyEntryRecord()">🗑️ Supprimer cette saisie</button>
-                        <button type="button" onclick="closeDailyEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button>
+                        <button type="button" onclick="closeDailyEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
             </div>
@@ -4809,7 +4809,7 @@
                         </div>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-xs mb-1">Foreuse</label>
+                        <label class="block text-slate-400 text-xs mb-1" data-i18n="w1.rig">Foreuse</label>
                         <select id="dailyDataPurgeMachineId" class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-2 text-white text-sm">
                             <option value="">Toutes (site affiché en haut)</option>
                         </select>
@@ -4820,7 +4820,7 @@
                     </label>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-2 justify-end">
-                    <button type="button" onclick="closeDailyDataPurgeModal()" class="bg-slate-600 hover:bg-slate-500 px-4 py-2 rounded-lg">Annuler</button>
+                    <button type="button" onclick="closeDailyDataPurgeModal()" class="bg-slate-600 hover:bg-slate-500 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     <button type="button" onclick="confirmDailyDataPurge()" class="bg-red-700 hover:bg-red-600 px-4 py-2 rounded-lg font-semibold">Supprimer et enregistrer</button>
                 </div>
             </div>
@@ -4830,7 +4830,7 @@
         <div id="detailView" class="hidden">
             <div class="mb-6 flex items-center">
                 <button onclick="showDashboard()" class="mr-4 bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg">← Retour</button>
-                <h2 class="text-2xl font-semibold" id="detailTitle">Détails</h2>
+                <h2 class="text-2xl font-semibold" id="detailTitle" data-i18n="w1.details">Détails</h2>
             </div>
             <div id="detailContractBar" class="hidden mb-4 px-4 py-3 rounded-lg border border-slate-600 bg-slate-800/90 text-sm text-slate-200"></div>
             <div class="flex gap-2 mb-6 border-b border-slate-700">
@@ -37352,7 +37352,7 @@
                     ⛏️ <strong>Ingénierie de forage</strong> — plans, métrages, rendements<br>
                     💰 <strong>Comptabilité</strong> — facturation, rentabilité, dépenses<br>
                     📋 <strong>Planification</strong> — affectations, shifts, prévisions<br>
-                    🛡️ <strong>Sécurité</strong> — procédures HSE, incidents</p>
+                    🛡️ <strong data-i18n="w1.safety">Sécurité</strong> — procédures HSE, incidents</p>
                 </div>
             </div>
             <!-- Pastilles fichiers joints (plusieurs possibles) -->
