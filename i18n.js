@@ -11,6 +11,7 @@
 
     var DICT = {
         fr: {
+            'login.remember': 'Se souvenir de moi',
             'app.title': 'GOOD ENGINEERS-DRILL',
             'login.title': 'Connexion',
             'login.username': "Nom d'utilisateur",
@@ -632,7 +633,7 @@
             'w3.nav_pm_expenses': '◇  Dépenses PM',
             'w3.nav_project_synthesis': '◈  Synthèse projet',
             'w3.nav_underground_safety': '🛟  Sécurité du fond',
-            'w3.nav_hse': '✚  Santé &amp; sécurité',
+            'w3.nav_hse': '✚  Santé & sécurité',
             'w3.nav_quarry': '⛰️  Carrière à ciel ouvert',
             'w3.nav_rentabilite': '↗  Rentabilité consommables',
             'w3.multi_site_title': '📦 Stock multi-sites',
@@ -658,7 +659,7 @@
             'w3.withdrawer': 'Personne qui retire (bénéficiaire) *',
             'w3.select_person': 'Sélectionner une personne',
             'w3.affected_machine': 'Machine concernée (optionnel)',
-            'w4.main_title': '🦺 Santé &amp; Sécurité au Travail',
+            'w4.main_title': '🦺 Santé & Sécurité au Travail',
             'w4.main_subtitle': 'Incidents · EPI · Formations HSE · Permis de travail · Prestart (pré-démarrage des engins)',
             'w4.tab_dashboard': 'Tableau de bord',
             'w4.tab_incidents': 'Incidents & Accidents',
@@ -676,7 +677,7 @@
             'w4.recent_incidents': 'Derniers incidents',
             'w4.view_all': 'Voir tous',
             'w4.no_incidents': 'Aucun incident enregistré.',
-            'w4.registry_incidents': 'Registre des incidents &amp; accidents',
+            'w4.registry_incidents': 'Registre des incidents & accidents',
             'w4.epi_section': 'Équipements de Protection Individuelle (EPI)',
             'w4.cta_declare_incident': '+ Déclarer un incident',
             'w4.cta_add_epi': '+ Ajouter un EPI',
@@ -691,6 +692,7 @@
             'w4.no_epi': 'Aucun EPI enregistré.',
         },
         en: {
+            'login.remember': 'Remember me',
             'app.title': 'GOOD ENGINEERS-DRILL',
             'login.title': 'Sign in',
             'login.username': 'Username',
@@ -1371,6 +1373,7 @@
             'w4.no_epi': 'No PPE recorded.',
         },
         zh: {
+            'login.remember': '记住我',
             'app.title': 'GOOD ENGINEERS-DRILL',
             'login.title': '登录',
             'login.username': '用户名',
@@ -1657,7 +1660,7 @@
             'collab.report_inbox': '收到的报告',
             'collab.report_inbox_empty': '没有发给您的电子邮件的报告。在您的用户资料上添加电子邮件。',
             'alert.login_failed': '登录失败。请检查您的凭据或联系您的管理员。',
-            'w1.name': '姓名',
+            'w1.name': '名称',
             'w1.firstname': '名字',
             'w1.country': '国家',
             'w1.city': '城市',
@@ -1764,7 +1767,7 @@
             'w1.engineer_role': '工程师',
             'w1.worksite': '工地',
             'w1.worksites': '工地',
-            'w1.midshift': '中班',
+            'w1.midshift': '班中',
             'w1.shift': '班次',
             'w1.shifts': '班次',
             'w1.daily': '每日',
@@ -1865,7 +1868,7 @@
             'w1.monthly_report': '每月报告',
             'w1.weekly_report': '每周报告',
             'w1.annual_report': '年度报告',
-            'w1.midshift_report': '中班报告',
+            'w1.midshift_report': '班中报告',
             'w1.synthesis': '综合',
             'w1.analyses': '分析',
             'w1.statistics': '统计',
@@ -1878,10 +1881,10 @@
             'w1.plans': '计划',
             'w1.zone': '区域',
             'w1.zones': '区域',
-            'w1.pattern_word': '图案',
-            'w1.patterns': '图案',
-            'w1.pit_word': '矿坑',
-            'w1.pits': '矿坑',
+            'w1.pattern_word': '布孔区',
+            'w1.patterns': '布孔区',
+            'w1.pit_word': '采坑',
+            'w1.pits': '采坑',
             'w1.paid_m': '已付',
             'w1.unpaid_m': '未付',
             'w1.partially_paid': '部分付款',
@@ -1936,8 +1939,8 @@
             'w2.horameter_end': '小时计 — 结束 (h)',
             'w2.horameter_diff': '小时计差值:',
             'w2.horameter_hint': '班次开始和结束读数:小时差。您可以将其复制到"机器小时"以用于指标。',
-            'w2.hammer_start': '锤头 — 开始 (指数)',
-            'w2.hammer_diff': '锤头差值:',
+            'w2.hammer_start': '潜孔锤 — 开始（读数）',
+            'w2.hammer_diff': '潜孔锤差值：',
             'w2.fuel_start': '燃料表 (升) — 开始',
             'w2.fuel_filled': '装入的燃料升数 (升)',
             'w2.litres_loaded': '装入的升数',
@@ -1949,7 +1952,7 @@
             'w2.fuel_auto': '= 该体积 (除"初始加满"框: 消耗 = 0)。无需输入消耗: 它会自动扣除。',
             'w2.end_minus_start': '(结束 − 开始)',
             'w2.max_zero_calc': 'max(0, 开始 − 结束)',
-            'w2.index_hint': '班次开始和结束指数: 差值自动计算。',
+            'w2.index_hint': '班次开始和结束读数：差值自动计算。',
             'w2.downtime': '停机时间',
             'w2.downtime_total': '总停机时间:',
             'w2.add_downtime': '+ 添加停机时间',
@@ -1963,7 +1966,7 @@
             'w2.hole_pick_hint': '从计划中选择、输入标识符或生成一个。每孔总数填充新米数;单独在下方输入重钻。',
             'w2.bit_type_required': '使用的钻头类型 *',
             'w2.add_bit': '+ 添加钻头',
-            'w2.bits_used': '使用的钻头和尺寸',
+            'w2.bits_used': '使用的钻头及进尺',
             'w2.bits_hint': '如果班次中使用多个钻头 (例如 127 毫米 1 米然后 115 毫米),请指明每个钻头所钻的米数。价格可能因直径而异。',
             'w2.add_zone': '+ 添加一个区域',
             'w2.total_assigned_zero': '分配总数: 0 m',
@@ -2012,7 +2015,7 @@
             'w4.main_subtitle': '事故 · PPE · HSE 培训 · 工作许可 · 启动前检查 (设备启动前)',
             'w4.tab_dashboard': '仪表板',
             'w4.tab_incidents': '事故与事件',
-            'w4.tab_epi': 'PPE',
+            'w4.tab_epi': '个人防护用品',
             'w4.tab_trainings': '培训',
             'w4.tab_work_permit': '工作许可',
             'w4.tab_pto': '每日报告 (PTO)',
@@ -2021,15 +2024,15 @@
             'w4.tab_prestart': '启动前检查',
             'w4.kpi_days_no_lti': '无误工事故天数',
             'w4.kpi_accidents_month': '本月事故',
-            'w4.kpi_near_miss_month': '本月险情',
-            'w4.kpi_epi_compliant': '合规 PPE',
+            'w4.kpi_near_miss_month': '本月未遂事故',
+            'w4.kpi_epi_compliant': '合格防护用品',
             'w4.recent_incidents': '最近事故',
             'w4.view_all': '查看全部',
             'w4.no_incidents': '未记录事故。',
             'w4.registry_incidents': '事故和事件登记',
-            'w4.epi_section': '个人防护装备 (PPE)',
+            'w4.epi_section': '个人防护用品 (PPE)',
             'w4.cta_declare_incident': '+ 报告事件',
-            'w4.cta_add_epi': '+ 添加 PPE',
+            'w4.cta_add_epi': '+ 添加防护用品',
             'w4.cta_add_training': '+ 添加培训',
             'w4.cta_new_permit': '+ 新许可',
             'w4.status_closed': '已关闭',
@@ -2038,9 +2041,10 @@
             'w4.empty_click': '未记录事故。请点击',
             'w4.to_start': '开始。',
             'w4.renew_certs': '以续签认证。',
-            'w4.no_epi': '未记录 PPE。',
+            'w4.no_epi': '暂无防护用品记录。',
         },
         hi: {
+            'login.remember': 'मुझे याद रखें',
             'app.title': 'GOOD ENGINEERS-DRILL',
             'login.title': 'लॉग इन',
             'login.username': 'उपयोगकर्ता नाम',
@@ -2385,7 +2389,7 @@
             'w1.assigned_to': 'को सौंपा गया',
             'w1.cost_eur': 'लागत (€)',
             'w1.redrilled': 'फिर से ड्रिल किया',
-            'w1.bit_sharpening_h2': 'बिट धार',
+            'w1.bit_sharpening_h2': 'बिट शार्पनिंग',
             'w1.weighbridge_operator': 'पुल तौल ऑपरेटर',
             'w1.open_entry': 'प्रविष्टि खोलें',
             'w1.search_ph': 'खोजें…',
@@ -2434,7 +2438,7 @@
             'w1.engineer_role': 'इंजीनियर',
             'w1.worksite': 'कार्यस्थल',
             'w1.worksites': 'कार्यस्थल',
-            'w1.midshift': 'मध्य-शिफ्ट',
+            'w1.midshift': 'शिफ्ट के मध्य',
             'w1.shift': 'शिफ्ट',
             'w1.shifts': 'शिफ्ट',
             'w1.daily': 'दैनिक',
@@ -2465,8 +2469,8 @@
             'w1.subtotal_ex_tax': 'उप योग (कर रहित)',
             'w1.total_inc_tax': 'कुल (कर सहित)',
             'w1.vat': 'VAT',
-            'w1.withholding_tax': 'स्रोत कर',
-            'w1.net_to_pay': 'देय शुद्ध',
+            'w1.withholding_tax': 'स्रोत पर कर कटौती',
+            'w1.net_to_pay': 'शुद्ध देय राशि',
             'w1.balance': 'शेष',
             'w1.amount': 'राशि',
             'w1.amount_required': 'राशि *',
@@ -2550,8 +2554,8 @@
             'w1.zones': 'क्षेत्र',
             'w1.pattern_word': 'पैटर्न',
             'w1.patterns': 'पैटर्न',
-            'w1.pit_word': 'खान गड्ढा',
-            'w1.pits': 'खान गड्ढे',
+            'w1.pit_word': 'पिट',
+            'w1.pits': 'पिट',
             'w1.paid_m': 'भुगतान किया',
             'w1.unpaid_m': 'अदा नहीं किया',
             'w1.partially_paid': 'आंशिक रूप से भुगतान',
@@ -2606,8 +2610,8 @@
             'w2.horameter_end': 'घंटा मीटर — अंत (h)',
             'w2.horameter_diff': 'घंटा मीटर अंतर:',
             'w2.horameter_hint': 'शिफ्ट की शुरुआत और अंत के रीडिंग: घंटों में अंतर। आप इसे संकेतकों के लिए "मशीन घंटे" में कॉपी कर सकते हैं।',
-            'w2.hammer_start': 'हथौड़ा — शुरुआत (इंडेक्स)',
-            'w2.hammer_diff': 'हथौड़ा अंतर:',
+            'w2.hammer_start': 'हैमर — शुरुआत (रीडिंग)',
+            'w2.hammer_diff': 'हैमर अंतर:',
             'w2.fuel_start': 'ईंधन मीटर (लीटर) — शुरुआत',
             'w2.fuel_filled': 'लोड किया गया ईंधन (लीटर)',
             'w2.litres_loaded': 'लोड किए गए लीटर',
@@ -2689,9 +2693,9 @@
             'w4.tab_take5': 'Take 5',
             'w4.tab_mining_permit': 'खनन परमिट',
             'w4.tab_prestart': 'प्रीस्टार्ट (पूर्व-प्रारंभ)',
-            'w4.kpi_days_no_lti': 'काम से छूट बिना दिन',
+            'w4.kpi_days_no_lti': 'कार्य-हानि दुर्घटना के बिना दिन',
             'w4.kpi_accidents_month': 'इस महीने की दुर्घटनाएं',
-            'w4.kpi_near_miss_month': 'इस महीने में निकट चूक',
+            'w4.kpi_near_miss_month': 'इस महीने की निकट-चूक घटनाएँ',
             'w4.kpi_epi_compliant': 'अनुरूप PPE',
             'w4.recent_incidents': 'हाल की घटनाएं',
             'w4.view_all': 'सभी देखें',
@@ -2704,7 +2708,7 @@
             'w4.cta_new_permit': '+ नया परमिट',
             'w4.status_closed': 'बंद',
             'w4.status_open': 'खुला',
-            'w4.stoppage_days': 'ठहराव (दिन)',
+            'w4.stoppage_days': 'कार्य-हानि (दिन)',
             'w4.empty_click': 'कोई घटना दर्ज नहीं। क्लिक करें',
             'w4.to_start': 'शुरू करने के लिए।',
             'w4.renew_certs': 'प्रमाणपत्र नवीनीकरण के लिए।',
@@ -2750,6 +2754,7 @@
             localStorage.setItem(STORAGE_KEY, locale);
         } catch (e) {}
         if (typeof onApplied === 'function') onApplied();
+        syncEngine();
     }
 
     function applyDom(root) {
@@ -2774,6 +2779,160 @@
         });
     }
 
+
+    // ── Moteur d'affichage ────────────────────────────────────────────────
+    // Traduit le texte français visible (écrans statiques ET construits en JS)
+    // sans modifier le code ni les données : le texte d'origine est mémorisé et
+    // rétabli au retour en français. Inactif en français.
+    var SKIP = 'script,style,textarea,[contenteditable="true"],[data-no-i18n],#teamChatMessages,#geAiMessages';
+    var ATTRS = ['placeholder', 'title', 'aria-label'];
+    var LANG_COL = { en: 1, zh: 2, hi: 3 };
+    var index = null, indexLocale = null, memo = null, observer = null;
+    var done = new WeakMap(); // nœud texte → { src, out }
+    var doneAttr = new WeakMap(); // élément → { attr: { src, out } }
+
+    function norm(s) { return String(s).replace(/&amp;/g, '&').replace(/[\u2019\u02bc]/g, "'").replace(/[\s\u00a0\u202f]+/g, ' ').trim(); }
+
+    function buildIndex() {
+        index = { exact: Object.create(null), scoped: Object.create(null), lower: Object.create(null), patterns: [] };
+        memo = Object.create(null);
+        indexLocale = locale;
+        Object.keys(DICT.fr).forEach(function (k) {
+            var fr = DICT.fr[k], tr = DICT[locale] && DICT[locale][k];
+            if (tr && fr.indexOf('<') < 0) index.exact[norm(fr)] = tr;
+        });
+        (window.FORAGE_PHRASES || []).forEach(function (p) {
+            var fr = norm(p[0]), tr = p[LANG_COL[locale]];
+            if (!tr) return;
+            if (p[4]) { (index.scoped[fr] = index.scoped[fr] || []).push({ sel: p[4], tr: tr }); return; }
+            if (!/\{[n*]\}/.test(fr)) { index.exact[fr] = tr; return; }
+            var re = fr.split(/(\{[n*]\})/).map(function (x) {
+                if (x === '{n}') return '([\\d][\\d.,  ]*|—)';
+                if (x === '{*}') return '(.+?)';
+                return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            }).join('');
+            index.patterns.push({ re: new RegExp('^' + re + '$'), tr: tr, len: fr.replace(/\{[n*]\}/g, '').length });
+        });
+        Object.keys(index.exact).forEach(function (k) { index.lower[k.toLowerCase()] = index.exact[k]; });
+        index.patterns.sort(function (a, b) { return b.len - a.len; });
+    }
+
+    function lookup(s, el) {
+        var sc = index.scoped[s];
+        if (sc && el && el.closest) for (var i = 0; i < sc.length; i++) if (el.closest(sc[i].sel)) return sc[i].tr;
+        // À défaut, même phrase avec d'autres majuscules (« Plan de Forage » / « Plan de forage »).
+        return index.exact[s] || index.lower[s.toLowerCase()] || null;
+    }
+
+    function core(s, el, depth) {
+        var r = lookup(s, el);
+        if (r != null) return r;
+        // Émoji / puce au début, « * » ou « : » à la fin : conservés tels quels.
+        var m = /^([^\p{L}\p{N}({]*)(.*?)(\s*[*:]?)$/u.exec(s);
+        if (m && m[2] && m[2] !== s) {
+            r = lookup(m[2], el);
+            if (r != null) return m[1] + r + m[3];
+        }
+        if (depth > 2) return null;
+        for (var i = 0; i < index.patterns.length; i++) {
+            var p = index.patterns[i], g = p.re.exec(s), pre = '', suf = '';
+            if (!g && m && m[1]) { g = p.re.exec(m[2] + m[3]); pre = m[1]; }
+            if (!g) continue;
+            var n = 1;
+            return pre + p.tr.replace(/\{[n*]\}/g, function (x) {
+                var v = g[n++];
+                return x === '{*}' ? (core(v, el, depth + 1) || v) : v;
+            }) + suf;
+        }
+        return null;
+    }
+
+    // Traduit un texte français affiché ; renvoie le texte inchangé s'il est inconnu.
+    function translateText(raw, el) {
+        if (locale === 'fr' || raw == null) return raw;
+        if (indexLocale !== locale) buildIndex();
+        var s = norm(raw);
+        if (!s || s.length > 1500 || !/\p{L}/u.test(s)) return raw;
+        var out;
+        if (index.scoped[s] || !(s in memo)) {
+            out = core(s, el, 0);
+            if (!el || !Object.keys(index.scoped).some(function (k) { return s.indexOf(k) >= 0; })) memo[s] = out;
+        } else out = memo[s];
+        if (out == null) return raw;
+        var str = String(raw);
+        return /^\s*/.exec(str)[0] + out + /\s*$/.exec(str)[0];
+    }
+
+    function doText(node) {
+        var el = node.parentElement;
+        if (!el || el.closest(SKIP)) return;
+        if (el.hasAttribute('data-i18n') || el.hasAttribute('data-i18n-html')) return;
+        var prev = done.get(node);
+        if (prev && prev.out === node.data) {
+            if (prev.loc === locale) return;
+            node.data = prev.src;
+        }
+        var src = node.data, out = translateText(src, el);
+        if (out === src) { done.delete(node); return; }
+        // <option> sans value : sa valeur est son texte. On la fige en français
+        // pour que la donnée enregistrée ne dépende jamais de la langue.
+        if (el.tagName === 'OPTION' && !el.hasAttribute('value')) el.setAttribute('value', norm(src));
+        done.set(node, { src: src, out: out, loc: locale });
+        node.data = out;
+    }
+
+    function doAttrs(el) {
+        if (el.closest('[data-no-i18n]')) return;
+        ATTRS.forEach(function (a) {
+            if (!el.hasAttribute(a) || el.hasAttribute('data-i18n-' + a)) return;
+            var rec = doneAttr.get(el) || {}, prev = rec[a], cur = el.getAttribute(a);
+            if (prev && prev.out === cur) { if (prev.loc === locale) return; cur = prev.src; el.setAttribute(a, cur); }
+            var out = translateText(cur, el);
+            if (out === cur) { delete rec[a]; return; }
+            rec[a] = { src: cur, out: out, loc: locale };
+            doneAttr.set(el, rec);
+            el.setAttribute(a, out);
+        });
+    }
+
+    function walk(root) {
+        if (root.nodeType === 3) { doText(root); return; }
+        if (root.nodeType !== 1 && root.nodeType !== 9) return;
+        if (root.nodeType === 1) doAttrs(root);
+        var w = document.createTreeWalker(root, 5), n, list = [];
+        while ((n = w.nextNode())) list.push(n);
+        list.forEach(function (x) { if (x.nodeType === 3) doText(x); else doAttrs(x); });
+    }
+
+    function syncEngine() {
+        if (typeof document === 'undefined' || !document.body || typeof MutationObserver === 'undefined') return;
+        if (observer) observer.disconnect();
+        walk(document.body); // traduit, ou rétablit le français
+        if (locale === 'fr') return;
+        observer = observer || new MutationObserver(function (muts) {
+            muts.forEach(function (m) {
+                if (m.type === 'childList') m.addedNodes.forEach(walk);
+                else if (m.type === 'characterData') doText(m.target);
+                else doAttrs(m.target);
+            });
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        ['alert', 'confirm', 'prompt'].forEach(function (f) {
+            var native = window[f];
+            if (typeof native !== 'function') return;
+            window[f] = function (msg) {
+                var args = Array.prototype.slice.call(arguments);
+                if (args.length) args[0] = translateText(msg);
+                return native.apply(window, args);
+            };
+        });
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncEngine);
+        else syncEngine();
+    }
+
     // Alias court : window.t(key) → traduction. Utilisé dans les templates
     // JavaScript inline (saisie journalière, HSE, Maintenance, …) pour éviter
     // le `window.ForageI18n.t(...)` verbeux. Retombe sur la clé elle-même si
@@ -2785,6 +2944,7 @@
         getLocale: getLocale,
         setLocale: setLocale,
         applyDom: applyDom,
+        translateText: translateText,
         supportedLocales: supportedLocales,
         labelFor: labelFor,
         _dict: DICT
