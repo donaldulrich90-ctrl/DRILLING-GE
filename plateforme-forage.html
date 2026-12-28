@@ -1725,7 +1725,7 @@
 
         <div id="mainView-stock_multi" class="main-view hidden">
             <div class="mb-5">
-                <h2 class="text-2xl font-semibold mb-1">📦 Stock multi-sites</h2>
+                <h2 class="text-2xl font-semibold mb-1" data-i18n="w3.multi_site_title">📦 Stock multi-sites</h2>
                 <p class="text-slate-400 text-sm">Deux niveaux : <strong>Bureau central (Ouagadougou)</strong> qui achète et expédie, <strong>Magasins de chantier</strong> qui reçoivent, consomment et demandent du réapprovisionnement.</p>
             </div>
             <div id="stockMultiContent" class="ged-content-panel p-6 rounded-xl"></div>
@@ -3358,15 +3358,15 @@
         <div id="stockEntryModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
             <div class="ged-modal-panel p-8 rounded-xl w-full max-w-2xl">
                 <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-2xl font-bold">Entrée de Stock</h2>
+                    <h2 class="text-2xl font-bold" data-i18n="w3.entry_title">Entrée de Stock</h2>
                     <button onclick="closeStockEntryModal()" class="text-slate-400 hover:text-white text-2xl">&times;</button>
                 </div>
                 <form id="stockEntryForm" onsubmit="saveStockEntry(event)">
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Article *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w3.item_required">Article *</label>
                         <select id="entryArticle" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="updateEntryArticle()">
-                            <option value="">Sélectionner ou créer un article</option>
-                            <option value="new">+ Créer un nouvel article</option>
+                            <option value="" data-i18n="w3.select_or_create_item">Sélectionner ou créer un article</option>
+                            <option value="new" data-i18n="w3.create_new_item">+ Créer un nouvel article</option>
                         </select>
                     </div>
                     <div id="newArticleFields" class="hidden mb-4">
@@ -3385,7 +3385,7 @@
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                             <div>
-                                <label class="block text-slate-400 mb-2">Article du catalogue</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w3.catalog_item">Article du catalogue</label>
                                 <input type="text" id="newArticleCatalog" list="newArticleCatalogList" onchange="onNewArticleCatalogPick()" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Choisir (ou laisser vide)">
                                 <datalist id="newArticleCatalogList"></datalist>
                             </div>
@@ -3394,7 +3394,7 @@
                                 <input type="text" id="newArticleCode" class="w-full bg-slate-900 border border-slate-600 rounded px-4 py-2 text-cyan-300 font-mono" placeholder="(auto)">
                             </div>
                             <div>
-                                <label class="block text-slate-400 mb-2">Référence fournisseur</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w3.supplier_ref">Référence fournisseur</label>
                                 <input type="text" id="newArticleReference" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Réf. / N° pièce">
                             </div>
                         </div>
@@ -3404,18 +3404,18 @@
                                 <input type="text" id="newArticleUnit" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" value="unité" placeholder="unité, kg, L, etc.">
                             </div>
                             <div>
-                                <label class="block text-slate-400 mb-2">Stock minimum</label>
+                                <label class="block text-slate-400 mb-2" data-i18n="w3.min_stock">Stock minimum</label>
                                 <input type="number" id="newArticleMinStock" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" value="5">
                             </div>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Quantité *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w3.quantity_required">Quantité *</label>
                             <input type="number" id="entryQuantity" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="1" required onchange="calculateEntryTotal()">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Prix d'achat unitaire *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w3.unit_purchase_price">Prix d'achat unitaire *</label>
                             <input type="number" id="entryPrice" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="0" step="0.01" required onchange="calculateEntryTotal()">
                         </div>
                         <div>
@@ -3432,7 +3432,7 @@
                         <input type="text" id="entrySupplier" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" placeholder="Nom du fournisseur">
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Date d'entrée *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w3.entry_date">Date d'entrée *</label>
                         <input type="date" id="entryDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                     </div>
                     <div class="mb-4">
@@ -3446,7 +3446,7 @@
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer l'entrée</button>
+                        <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold" data-i18n="w3.save_entry">Enregistrer l'entrée</button>
                         <button type="button" onclick="closeStockEntryModal()" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg" data-i18n="w1.cancel">Annuler</button>
                     </div>
                 </form>
@@ -3457,38 +3457,38 @@
         <div id="stockExitModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
             <div class="ged-modal-panel p-8 rounded-xl w-full max-w-2xl">
                 <div class="flex justify-between items-center mb-6">
-                    <h2 class="text-2xl font-bold">Sortie de Stock</h2>
+                    <h2 class="text-2xl font-bold" data-i18n="w3.exit_title">Sortie de Stock</h2>
                     <button onclick="closeStockExitModal()" class="text-slate-400 hover:text-white text-2xl">&times;</button>
                 </div>
                 <form id="stockExitForm" onsubmit="saveStockExit(event)">
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Article *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w3.item_required">Article *</label>
                         <select id="exitArticle" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required onchange="updateExitArticle()">
-                            <option value="">Sélectionner un article</option>
+                            <option value="" data-i18n="w3.select_item">Sélectionner un article</option>
                         </select>
-                        <p class="text-xs text-slate-500 mt-1" id="exitStockInfo">Stock disponible: 0</p>
+                        <p class="text-xs text-slate-500 mt-1" id="exitStockInfo" data-i18n="w3.stock_available_zero">Stock disponible: 0</p>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div>
-                            <label class="block text-slate-400 mb-2">Quantité *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w3.quantity_required">Quantité *</label>
                             <input type="number" id="exitQuantity" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" min="1" required onchange="updateExitQuantity()">
                         </div>
                         <div>
-                            <label class="block text-slate-400 mb-2">Date de sortie *</label>
+                            <label class="block text-slate-400 mb-2" data-i18n="w3.exit_date">Date de sortie *</label>
                             <input type="date" id="exitDate" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
                         </div>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Personne qui retire (bénéficiaire) *</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w3.withdrawer">Personne qui retire (bénéficiaire) *</label>
                         <select id="exitPerson" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white" required>
-                            <option value="">Sélectionner une personne</option>
+                            <option value="" data-i18n="w3.select_person">Sélectionner une personne</option>
                         </select>
-                        <p class="text-xs text-slate-500 mt-1">Autorisation enregistrée automatiquement avec votre compte (gestionnaire)</p>
+                        <p class="text-xs text-slate-500 mt-1" data-i18n="w3.auth_recorded">Autorisation enregistrée automatiquement avec votre compte (gestionnaire)</p>
                     </div>
                     <div class="mb-4">
                         <label class="block text-slate-400 mb-2">Raison / Destination</label>
                         <select id="exitReason" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
-                            <option value="">Sélectionner une raison</option>
+                            <option value="" data-i18n="w3.select_reason">Sélectionner une raison</option>
                             <option value="Utilisation machine">Utilisation machine</option>
                             <option value="Maintenance">Maintenance</option>
                             <option value="Remplacement">Remplacement</option>
@@ -3498,7 +3498,7 @@
                         </select>
                     </div>
                     <div class="mb-4">
-                        <label class="block text-slate-400 mb-2">Machine concernée (optionnel)</label>
+                        <label class="block text-slate-400 mb-2" data-i18n="w3.affected_machine">Machine concernée (optionnel)</label>
                         <select id="exitMachine" class="w-full bg-slate-700 border border-slate-600 rounded px-4 py-2 text-white">
                             <option value="">Aucune</option>
                         </select>
