@@ -4735,7 +4735,7 @@
                         <div class="md:col-span-2">
                             <label class="flex items-start gap-2 cursor-pointer">
                                 <input type="checkbox" id="dailyEntryFuelInitialFill" class="mt-1 w-4 h-4 rounded border-slate-500 text-amber-600 focus:ring-amber-500" onchange="updateDailyEntryFuelDerivedHint(); updateDailyEntryKpiPreview();">
-                                <span class="text-slate-300 text-sm leading-snug">Plein initial (1<sup>er</sup> jour / mise en stock) — les litres ci-dessus remplissent le réservoir <strong class="text-amber-200">sans</strong> compter comme consommation de ce shift (conso. = 0).</span>
+                                <span class="text-slate-300 text-sm leading-snug">Plein initial (1ᵉʳ jour / mise en stock) — les litres ci-dessus remplissent le réservoir <strong class="text-amber-200">sans</strong> compter comme consommation de ce shift (conso. = 0).</span>
                             </label>
                         </div>
                     </div>
@@ -12329,7 +12329,7 @@
             html += '<h3 class="font-extrabold text-lg mb-3" style="color:var(--ged-yellow)">Nouvelle expression de besoin</h3>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">';
             html += '<div><label class="block text-xs font-bold mb-1">Type</label><select id="besType" class="w-full rounded-lg px-3 py-2">' + ['Matériel', 'Pièce', 'Consommable', 'Carburant', 'Service', 'Autre'].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select></div>';
-            html += '<div class="lg:col-span-2"><label class="block text-xs font-bold mb-1">Désignation *</label><input id="besDesignation" type="text" class="w-full rounded-lg px-3 py-2" placeholder="Ex. : flexible hydraulique HP 1\\""></div>';
+            html += '<div class="lg:col-span-2"><label class="block text-xs font-bold mb-1">Désignation *</label><input id="besDesignation" type="text" class="w-full rounded-lg px-3 py-2" placeholder="Ex. : flexible hydraulique HP 1&quot;"></div>';
             html += '<div><label class="block text-xs font-bold mb-1">Priorité</label><select id="besPriorite" class="w-full rounded-lg px-3 py-2"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="critique">Critique</option></select></div>';
             html += '<div><label class="block text-xs font-bold mb-1">Quantité</label><input id="besQuantite" type="number" min="0" step="any" class="w-full rounded-lg px-3 py-2" value="1"></div>';
             html += '<div><label class="block text-xs font-bold mb-1">Unité</label><input id="besUnite" type="text" class="w-full rounded-lg px-3 py-2" placeholder="pce, m, L…"></div>';
@@ -30035,7 +30035,7 @@
                     html += '<div class="ged-content-panel p-4 rounded-xl mb-4 text-sm">' +
                         '<strong class="text-white">Contrôle par abonnement</strong> — plan <span class="text-amber-300">' + (policy.plan || '—') + '</span> · ' +
                         (policy.userCount != null ? policy.userCount : '—') + ' / ' + (policy.maxUsers != null ? policy.maxUsers : '—') + ' utilisateurs · rôles attribuables : ' +
-                        '<span class="text-emerald-300">' + (policy.effectiveAllowedRoles || []).join(', ') + '</span></div>';
+                        '<span class="text-emerald-300">' + (policy.effectiveAllowedRoles || []).map(function(r) { return '<span>' + escapeHtml(ACCOUNT_ROLE_LABELS[r] || r) + '</span>'; }).join(', ') + '</span></div>';
                 }
 
                 html += '<div class="bg-amber-900/30 border border-amber-600/50 rounded-xl p-4 mb-6">' +
@@ -37346,7 +37346,7 @@
             </div>
             <!-- Messages -->
             <div id="geAiMessages" style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px">
-                <div style="background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);border-radius:12px;padding:14px;max-width:90%">
+                <div data-i18n-ui style="background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);border-radius:12px;padding:14px;max-width:90%">
                     <p style="margin:0;font-size:13px;color:#C4B5FD;line-height:1.5">👋 Bonjour ! Je suis l'assistant IA de <strong>GOOD ENGINEERS</strong>.</p>
                     <p style="margin:8px 0 0;font-size:12px;color:#A78BFA;line-height:1.4">Je peux vous aider sur :<br>
                     ⛏️ <strong>Ingénierie de forage</strong> — plans, métrages, rendements<br>
