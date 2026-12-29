@@ -9,11 +9,11 @@
  *   file sur l'appareil et les renvoie au retour du réseau.
  * Jamais gardé : connexion/déconnexion, sauvegardes, fichiers téléchargés.
  */
-const VERSION = 'ged-v8';
+const VERSION = 'ged-v9';
 const SHELL_CACHE = VERSION + '-shell';
 const API_CACHE = 'ged-api';
 const TIMEOUT_MS = 10000;
-const SHELL = ['/', '/api-client.js', '/i18n-phrases.js', '/i18n.js', '/vendor/tailwind.css', '/vendor/chart.umd.min.js',
+const SHELL = ['/', '/api-client.js', '/i18n-phrases.js', '/i18n.js', '/monthly-history.js', '/vendor/tailwind.css', '/vendor/chart.umd.min.js',
   '/gedrilling-platform-theme.css', '/ge-logo.png', '/logo-good-engineers.png', '/manifest.webmanifest', '/ged-icon-192.png'];
 const CDN = ['https://cdn.tailwindcss.com'];
 const API_NO_CACHE = [/^\/api\/auth\/(login|logout|change-password)/, /^\/api\/backups?/, /\/download/, /\/export/];
