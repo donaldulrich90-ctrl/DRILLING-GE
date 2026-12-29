@@ -1433,6 +1433,7 @@ require('./routes/analytics')(app, { db, getEnterpriseId });
 require('./routes/stock')(app, { db, getEnterpriseId });
 require('./routes/shift-programs')(app, { db, getEnterpriseId });
 require('./routes/quarry')(app, { db, getEnterpriseId });
+require('./routes/production-history')(app, { db, getEnterpriseId });
 require('./routes/material-catalog')(app, { db, getEnterpriseId });
 require('./routes/fleet-light')(app, { db, getEnterpriseId });
 require('./routes/petty-cash')(app, { db, getEnterpriseId });

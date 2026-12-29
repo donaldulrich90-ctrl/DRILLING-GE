@@ -45,6 +45,7 @@
     <script src="vendor/chart.umd.min.js"></script>
     <script>if(typeof Chart==='undefined'){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';document.head.appendChild(s);}</script>
     <script src="i18n-phrases.js"></script>
+    <script src="monthly-history.js"></script>
     <script src="i18n.js"></script>
     <script src="api-client.js"></script>
     <style>
@@ -5661,6 +5662,7 @@
                 status: d.status || 'EN PAUSE',
                 siteId: d.siteId != null && d.siteId !== '' ? d.siteId : null,
                 contractId: d.contractId || null,
+                subcontractorId: d.subcontractorId != null && d.subcontractorId !== '' ? d.subcontractorId : null,
                 enterpriseId: d.enterpriseId,
                 telemetry: tel,
                 maintenance: d.maintenance != null ? d.maintenance : 100,
@@ -14091,7 +14093,10 @@
         }
         async function stAllocate(sel) {
             var id = sel.getAttribute('data-alloc-drill');
-            try { await apiRequest('/drills/' + encodeURIComponent(id) + '/subcontractor', 'PUT', { subcontractorId: sel.value || null }); }
+            try {
+                await apiRequest('/drills/' + encodeURIComponent(id) + '/subcontractor', 'PUT', { subcontractorId: sel.value || null });
+                var d = findDrillByMachineId(id); if (d) d.subcontractorId = sel.value ? Number(sel.value) : null;
+            }
             catch (e) { alert(e.message || 'Erreur'); }
         }
 
@@ -23235,6 +23240,7 @@
                 '<input type="number" id="yearlyReportYear" min="2020" max="2100" value="' + (new Date().getFullYear()) + '" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white mb-3 text-sm">' +
                 '<button type="button" onclick="generateYearlyReport()" class="w-full bg-rose-700 hover:bg-rose-600 text-white px-4 py-2 rounded-lg font-semibold">📅 Générer le rapport annuel</button>' +
                 '<p class="text-slate-400 text-xs mt-2">Bilan des 12 mois miniers : production, dispo/UoA, arrêts, finances, par machine. Zones commentaires éditables (direction, production, finance, maintenance, HSE, perspectives) sauvegardées côté serveur.</p>' +
+                '<button type="button" onclick="openProductionHistory()" class="mt-3 w-full ged-btn-secondary px-4 py-2 rounded-lg font-semibold">📥 Anciens totaux mensuels (Excel)</button>' +
                 '</div>' +
                 '<div class="border-t border-slate-600 mt-4 pt-4">' +
                 '<p class="text-indigo-300 text-sm font-semibold mb-2">🎯 Targets mensuels (envoyés par la mine)</p>' +
@@ -26510,6 +26516,153 @@
             } catch (e) { return Promise.resolve(null); }
         };
 
+        // ============================================================
+        // ANCIENS TOTAUX MENSUELS (mois d'avant la plateforme)
+        // Lecture et calcul : monthly-history.js · serveur : routes/production-history.js
+        // ============================================================
+        var _ph = { ent: null, rows: [], blocks: null, file: '', redrill: '' };
+        function _phEnt() { return (window.API && window.API.getEnterpriseId && window.API.getEnterpriseId()) || ''; }
+        function _phSite() { return currentSiteId || (getSitesForCurrentUser().length === 1 ? getSitesForCurrentUser()[0].id : 0); }
+        async function loadProductionHistory() {
+            var ent = _phEnt();
+            if (_ph.ent !== ent) _ph = { ent: null, rows: [], blocks: null, file: '', redrill: '' };
+            if (!(useAPI && window.API && window.API.getAuthToken && window.API.getAuthToken())) return _ph.rows;
+            var rows = await apiRequest('/production-history', 'GET');
+            if (ent === _phEnt()) { _ph.ent = ent; _ph.rows = Array.isArray(rows) ? rows : []; }
+            return _ph.rows;
+        }
+        // Totaux repris visibles pour le site choisi en haut (tous si « Tous les sites »).
+        function _phRows() { return _ph.ent === _phEnt() ? _ph.rows.filter(function (h) { return !currentSiteId || !h.siteId || h.siteId == currentSiteId; }) : []; }
+        function _phSiteOf(machineId) { return String(_siteIdForDrill(machineId) || _phSite() || 0); }
+        // Mètres des saisies de poste terminées : { site: { mois minier: { machine: m } } }.
+        function _phDaily() {
+            var out = {};
+            (getDailyDataForSite() || []).forEach(function (r) {
+                if (!r || !r.date || isDailyRecordIncompleteDraft(r)) return;
+                var p = computeOperationalReportMetrics(_rpData(r)).production || 0, s = _phSiteOf(r.machineId), ym = miningMonthKey(r.date, _siteIdForDrill(r.machineId)), n = _rpMachineName(r) || r.machineId || '?';
+                var o = (out[s] = out[s] || {}); o = (o[ym] = o[ym] || {}); o[n] = (o[n] || 0) + p;
+            });
+            return out;
+        }
+        function _phName(n) {
+            var k = GeHistory.norm(n), d = (drills || []).find(function (x) { return GeHistory.norm(x.id) === k; });
+            return d ? d.id : n;
+        }
+        // Entreprise d'une foreuse : son sous-traitant, sinon l'entreprise elle-même ; null = foreuse inconnue.
+        function _phCompany(n) {
+            var k = GeHistory.norm(n), d = (drills || []).find(function (x) { return GeHistory.norm(x.id) === k; });
+            if (!d) return null;
+            var sub = d.subcontractorId != null && d.subcontractorId !== '' && _spSubs.find(function (x) { return String(x.id) === String(d.subcontractorId); });
+            return sub ? sub.name : getReportBrandSubscriberName();
+        }
+        function _phYear(year) { return GeHistory.mergeYear(_phRows(), year, _phDaily(), _phName); }
+        var PH_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+        function _phN(v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); }
+
+        window.openProductionHistory = async function () {
+            var ex = document.getElementById('phModal'); if (ex) ex.remove();
+            var m = document.createElement('div');
+            m.id = 'phModal'; m.className = 'fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[130] p-3';
+            m.innerHTML = '<div class="ged-modal-panel rounded-xl w-full max-w-4xl p-5 overflow-auto" style="max-height:92vh"><div class="flex items-center justify-between mb-3"><h2 class="text-lg font-bold">📥 Anciens totaux mensuels</h2>' +
+                '<button type="button" onclick="document.getElementById(\'phModal\').remove()" class="text-slate-400 hover:text-white text-2xl leading-none">&times;</button></div>' +
+                '<p class="text-xs mb-3" style="opacity:.8">Pour les mois d\'avant la plateforme : un total par mois et par machine. Ils servent au rapport annuel. Les saisies de poste, les compteurs et les stocks ne changent pas.</p><div id="phBody"></div></div>';
+            document.body.appendChild(m);
+            _ph.blocks = null; _ph.redrill = ''; phRender();
+            try { await loadProductionHistory(); phRender(); } catch (e) { alert('Chargement impossible : ' + (e.message || e)); }
+        };
+        window.phReadFile = async function (input) {
+            var f = input.files && input.files[0]; if (!f) return;
+            try {
+                await loadVendorScript('vendor/xlsx.full.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+                var wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: 'array', cellDates: false });
+                var bl = GeHistory.parse(wb.SheetNames.map(function (n) { return { name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }; }));
+                bl.forEach(function (b) { b.off = {}; b.file = {}; });
+                _ph.blocks = bl; _ph.file = f.name; _ph.redrill = '';
+                if (!bl.length) alert('Aucun tableau reconnu. Il faut une case « MOIS », les machines à droite et les mois en dessous.');
+            } catch (e) { _ph.blocks = null; alert('Lecture du fichier impossible : ' + (e.message || e)); }
+            phRender();
+        };
+        window.phSet = function (i, what, key, v) {
+            var b = _ph.blocks && _ph.blocks[i]; if (!b) return;
+            if (what === 'year') b.year = parseInt(v, 10) || null; else b[what][key] = v;
+            phRender();
+        };
+        window.phRedrill = function (v) { _ph.redrill = v; phRender(); };
+        function _phIssue(b, x) {
+            var mo = x.month != null ? PH_MOIS[x.month] + (b.year ? ' ' + (x.type === 'before' ? b.year - 1 : b.year) : '') : '', u = b.metric === 'hours' ? ' h' : ' m';
+            if (x.type === 'before') return '<span>' + mo + '</span> : <span>placé avant janvier, compté dans l\'année précédente.</span>';
+            if (x.type === 'value') return '<span>' + mo + '</span>, ' + escapeHtml(x.machine) + ' : <span>valeur illisible, ignorée</span> (' + escapeHtml(x.raw) + ')';
+            return (x.type === 'total' ? '<span>Total général du fichier</span>' : '<span>Total du fichier</span> (<span>' + mo + '</span>)') + ' : ' + _phN(x.shown) + u + ', <span>somme des machines</span> : ' + _phN(x.sum) + u + '. <span>La somme des machines est retenue.</span>';
+        }
+        function phRender() {
+            var el = document.getElementById('phBody'); if (!el) return;
+            var esc = escapeHtml, site = _phSite(), needSite = !site && getSitesForCurrentUser().length > 0, sObj = (sites || []).find(function (s) { return s.id == site; });
+            var note = function (t, c) { return '<div style="background:' + (c || '#F5B800') + '18;border:1px solid ' + (c || '#F5B800') + '66;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px">' + t + '</div>'; };
+            var TH = 'style="font-size:11px;text-transform:uppercase;color:#64748B"', F = 'class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-white text-sm"';
+            var html = needSite ? note('📍 <span>Choisissez un site en haut de la page pour enregistrer.</span>') : (sObj ? '<p class="text-sm mb-3"><span>Site :</span> <b>' + esc(sObj.name) + '</b></p>' : '');
+            // Déjà enregistré
+            var years = {};
+            _phRows().forEach(function (h) { var y = h.yearMonth.slice(0, 4), k = y + '|' + h.siteId, o = years[k] = years[k] || { y: y, site: h.siteId, meters: 0, hours: 0, source: h.source, by: h.createdBy, at: h.createdAt }; if (o[h.metric] != null) o[h.metric] += h.value; });
+            var ks = Object.keys(years).sort();
+            if (ks.length) html += '<h3 class="font-bold text-sm mb-2">Déjà enregistré</h3><table style="width:100%;font-size:13px;margin-bottom:16px"><thead><tr ' + TH + '><th class="text-left py-1">Année</th><th class="text-right">Mètres</th><th class="text-right">Heures engins</th><th class="text-left" style="padding-left:24px">Fichier</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
+                var o = years[k];
+                return '<tr style="border-top:1px solid rgba(148,163,184,.25)"><td class="py-1">' + o.y + '</td><td class="text-right font-mono">' + _phN(o.meters) + '</td><td class="text-right font-mono">' + _phN(o.hours) + '</td><td style="padding-left:24px">' + esc(o.source || '—') + ' · ' + esc(o.by || '') + ' · ' + String(o.at || '').slice(0, 10).split('-').reverse().join('/') + '</td><td class="text-right"><button type="button" onclick="phDeleteYear(\'' + o.y + '\',' + (o.site || 0) + ')" class="text-red-400 text-xs">Supprimer</button></td></tr>';
+            }).join('') + '</tbody></table>';
+            html += '<label class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold text-sm cursor-pointer mb-4">📄 Choisir le fichier Excel<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="phReadFile(this)"></label>' + (_ph.file && _ph.blocks ? ' <span class="text-sm">' + esc(_ph.file) + '</span>' : '');
+            var bl = _ph.blocks || [];
+            if (bl.length) {
+                var daily = _phDaily()[String(site || 0)] || {}, amb = [];
+                bl.forEach(function (b, i) {
+                    var u = b.metric === 'hours' ? ' h' : ' m', kept = function (x) { return b.off[x.machine] !== true; };
+                    var tot = b.cells.filter(kept).reduce(function (t, x) { return t + (x.off ? 0 : x.value); }, 0);
+                    html += '<div style="border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:14px;margin-bottom:14px"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h3 class="font-bold text-sm">' + (b.metric === 'hours' ? '🚜 Heures des engins' : '⛏ Métrage des foreuses') + ' — <input type="number" min="2000" max="2100" value="' + (b.year || '') + '" onchange="phSet(' + i + ',\'year\',\'\',this.value)" style="width:84px" ' + F + '></h3><b class="font-mono">' + _phN(tot) + u + '</b></div>';
+                    if (!b.year) html += note('Indiquez l\'année de ce tableau.');
+                    html += '<p class="text-xs mb-1" style="opacity:.8">Décochez une machine pour ne pas la compter.</p><div class="flex flex-wrap gap-2 mb-3">' + b.machines.map(function (m, j) {
+                        return m.sum > 0 ? '<label class="text-xs" style="border:1px solid rgba(148,163,184,.4);border-radius:8px;padding:4px 8px"><input type="checkbox"' + (b.off[m.name] === true ? '' : ' checked') + ' onchange="phSet(' + i + ',\'off\',_ph.blocks[' + i + '].machines[' + j + '].name,!this.checked)"> ' + esc(m.name) + ' <span class="font-mono">' + _phN(m.sum) + '</span></label>' : '';
+                    }).join('') + '</div>';
+                    if (b.issues.length) html += note('⚠️ ' + b.issues.map(function (x) { return _phIssue(b, x); }).join('<br>⚠️ '));
+                    if (b.metric === 'meters' && b.year) {
+                        var ms = {}; b.cells.filter(kept).forEach(function (x) { var k = GeHistory.ymOf(b.year, x); ms[k] = (ms[k] || 0) + x.value; });
+                        var both = 0, body = Object.keys(ms).sort().map(function (k) {
+                            var d = daily[k] ? Object.keys(daily[k]).reduce(function (t, n) { return t + daily[k][n]; }, 0) : 0; if (d > 0) both++;
+                            return '<tr style="border-top:1px solid rgba(148,163,184,.2)"><td class="py-1">' + PH_MOIS[+k.slice(5) - 1] + ' ' + k.slice(0, 4) + '</td><td class="text-right font-mono">' + _phN(ms[k]) + '</td><td class="text-right font-mono">' + (d > 0 ? _phN(d) : '—') + '</td><td class="text-right pl-3">' + (d > 0
+                                ? '<select onchange="phSet(' + i + ',\'file\',\'' + k + '\',this.value===\'1\')" ' + F + '><option value="0">Saisies de poste</option><option value="1"' + (b.file[k] ? ' selected' : '') + '>Total du fichier</option></select>' : '<span>Total du fichier</span>') + '</td></tr>';
+                        }).join('');
+                        html += '<table style="width:100%;font-size:13px"><thead><tr ' + TH + '><th class="text-left py-1">Mois</th><th class="text-right">Fichier (m)</th><th class="text-right">Saisies (m)</th><th class="text-right">Compté au rapport</th></tr></thead><tbody>' + body + '</tbody></table>' + (both ? '<p class="text-xs mt-2" style="color:#D97706">Un mois ne compte jamais deux fois : choisissez la source là où vous avez déjà des saisies.</p>' : '');
+                        b.redrill.forEach(function (x) { if (x.ambiguous) amb.push(x); });
+                    }
+                    html += '</div>';
+                });
+                if (amb.length) html += note('❓ <b>Reforage : comment lire ces durées ?</b><br><span class="font-mono">' + esc(amb.map(function (x) { return x.raw; }).join('  ·  ')) + '</span><br><select onchange="phRedrill(this.value)" ' + F + ' style="margin-top:6px"><option value="">Ne pas les enregistrer</option><option value="decimal"' + (_ph.redrill === 'decimal' ? ' selected' : '') + '>' + _phN(amb[0].decimal) + ' h — heures décimales</option><option value="minutes"' + (_ph.redrill === 'minutes' ? ' selected' : '') + '>' + _phN(amb[0].minutes) + ' h — heures et minutes</option></select>');
+                html += '<button type="button" onclick="phSave()"' + (needSite || bl.some(function (b) { return !b.year; }) ? ' disabled style="opacity:.5"' : '') + ' class="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-semibold">💾 Enregistrer ces totaux</button>';
+            }
+            el.innerHTML = html;
+        }
+        window.phSave = async function () {
+            if (_ph.busy || !_ph.blocks) return;
+            var sum = {}, add = function (ym, metric, machine, v, pr) { var k = [ym, metric, machine].join('|'); if (!sum[k]) sum[k] = { yearMonth: ym, metric: metric, machine: machine, value: 0, priority: pr ? 1 : 0 }; sum[k].value = Math.round((sum[k].value + v) * 1000) / 1000; };
+            _ph.blocks.forEach(function (b) {
+                b.cells.forEach(function (x) { if (b.off[x.machine] !== true) { var ym = GeHistory.ymOf(b.year, x); add(ym, b.metric, x.machine, x.value, b.file[ym]); } });
+                b.redrill.forEach(function (x) { var h = x.ambiguous ? (_ph.redrill ? x[_ph.redrill] : 0) : x.hours; if (h > 0) add(GeHistory.ymOf(b.year, x), 'redrill', '', h); });
+            });
+            var rows = Object.keys(sum).map(function (k) { return sum[k]; });
+            // Remplacement : prévenir si des mois déjà enregistrés vont changer.
+            var site = _phSite() || 0, old = {}; _ph.rows.forEach(function (h) { if ((h.siteId || 0) == site) old[h.yearMonth + '|' + h.metric] = 1; });
+            if (rows.some(function (r) { return old[r.yearMonth + '|' + r.metric]; }) && !confirm('Des mois de ce fichier sont déjà enregistrés. Les remplacer ?')) return;
+            _ph.busy = true;
+            try {
+                await apiRequest('/production-history/import', 'POST', { siteId: site || null, source: _ph.file, rows: rows });
+                _ph.blocks = null; _ph.file = '';
+                await loadProductionHistory(); alert('Totaux enregistrés. Générez le rapport annuel pour les voir.');
+            } catch (e) { alert('Non enregistré : ' + (e.message || e)); }
+            finally { _ph.busy = false; phRender(); }
+        };
+        window.phDeleteYear = async function (y, site) {
+            if (!confirm('Supprimer les anciens totaux de ' + y + ' ? Les saisies de poste ne sont pas touchées.')) return;
+            try { await apiRequest('/production-history?year=' + y + '&siteId=' + (site || 0), 'DELETE'); await loadProductionHistory(); phRender(); }
+            catch (e) { alert('Suppression impossible : ' + (e.message || e)); }
+        };
+
         function generateYearlyReport() {
             var el = document.getElementById('yearlyReportYear');
             var year = parseInt(el && el.value ? el.value : String(new Date().getFullYear()), 10);
@@ -26534,7 +26687,11 @@
                 }
             }
             // Pré-charge les commentaires sauvegardés puis ouvre.
-            window.loadYearlyComments(year).then(openWith);
+            loadProductionHistory().catch(function (e) {
+                alert('Anciens totaux non chargés : ' + (e.message || e) + '\n\nLe rapport peut être incomplet.');
+            }).then(function () {
+                return apiRequest('/soustraitants', 'GET').then(function (l) { _spSubs = l || []; }).catch(function () { /* droits ou hors ligne : pas de répartition par entreprise */ });
+            }).then(function () { return window.loadYearlyComments(year); }).then(openWith);
         }
 
         function buildYearlyReportDocumentHtml(year, savedComments) {
@@ -26585,6 +26742,23 @@
             var mMech = sMech > 0 ? wMech / sMech : null;
             var mUoa = sUoa > 0 ? wUoa / sUoa : null;
             var rend = tot.used > 0 ? tot.prod / tot.used : null;
+            var prodDaily = tot.prod;
+            // Mois d'avant la plateforme : totaux repris d'un fichier. Le métrage est complété ;
+            // disponibilité, rendement et arrêts restent calculés sur les postes saisis seulement.
+            var hist = null, histPrev = null, reprisN = 0;
+            if (typeof GeHistory !== 'undefined' && typeof _phYear === 'function') {
+                hist = _phYear(year); histPrev = _phYear(year - 1); reprisN = hist.repris.length;
+                if (reprisN) {
+                    tot.prod = hist.total;
+                    Object.keys(hist.months).forEach(function (k) {
+                        if (!byMonth[k]) byMonth[k] = { prod: 0, used: 0, sched: 0, wMech: 0, sMech: 0, wUoa: 0, sUoa: 0, bdn: 0, stb: 0, gsa: 0 };
+                        byMonth[k].prod = hist.months[k].prod; byMonth[k].repris = hist.months[k].repris;
+                    });
+                    Object.keys(byMachine).forEach(function (n) { byMachine[n].prodDaily = byMachine[n].prod; byMachine[n].prod = hist.machines[n] || 0; });
+                    Object.keys(hist.machines).forEach(function (n) { if (!byMachine[n]) byMachine[n] = { prod: hist.machines[n], prodDaily: 0, used: 0, sched: 0, wMech: 0, sMech: 0, wUoa: 0, sUoa: 0 }; });
+                }
+            }
+            var surPostes = reprisN ? 'sur les postes saisis' : '';
 
             // Objectif annuel = somme des 12 targets mensuels saisis (si disponibles)
             var goalYear = 0, hasAnyGoal = false;
@@ -26635,14 +26809,14 @@
             var fmtM = function (v) { return v == null ? 'N/A' : dec(v) + ' m'; };
             var pctCmp = function (v) { return v == null ? 'Non renseigné' : dec(v) + ' %'; };
             var bandeau = '<div class="report-kpi-grid">' +
-                card('Production annuelle', fmtM(tot.prod), '#1e40af', 'cumul 12 mois') +
+                card('Production annuelle', fmtM(tot.prod), '#1e40af', reprisN ? 'dont ' + reprisN + ' mois repris de fichier' : 'cumul 12 mois') +
                 card('Objectif annuel', goalYear != null ? fmtM(goalYear) : 'Non renseigné', '#b45309', 'somme targets mensuels') +
                 card('Écart (réel − objectif)', varY != null ? ((varY >= 0 ? '+' : '−') + dec(Math.abs(varY)) + ' m') : 'N/A', varY == null ? '#0f172a' : (varY >= 0 ? '#166534' : '#b91c1c'), ratePct != null ? ('Taux : ' + dec(ratePct) + ' %') : '') +
-                card('Jours produits', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(tot.prod / nbDays) : 'N/A') + ' m/jour') +
-                card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', 'mètres / heure utilisée') +
-                card('Dispo. mécanique', pctCmp(mMech), '#1e40af', '') +
-                card('UoA', pctCmp(mUoa), '#1e40af', '') +
-                card('Trous forés', String(holeCount), '#0f766e', 'sur l\'année') +
+                card('Jours produits', String(nbDays), '#0f172a', 'moy. ' + (nbDays > 0 ? dec(prodDaily / nbDays) : 'N/A') + ' m/jour' + (reprisN ? ' (postes saisis)' : '')) +
+                card('Rendement moyen', rend != null ? dec(rend, 2) + ' m/h' : 'N/A', '#1e40af', surPostes || 'mètres / heure utilisée') +
+                card('Dispo. mécanique', pctCmp(mMech), '#1e40af', surPostes) +
+                card('UoA', pctCmp(mUoa), '#1e40af', surPostes) +
+                card('Trous forés', String(holeCount), '#0f766e', surPostes || 'sur l\'année') +
                 card('Facturé', fmtMoney(invTotal), '#1e40af', String(invThisYear.length) + ' facture(s)') +
                 card('Encaissé', fmtMoney(payTotal), '#166534', String(payThisYear.length) + ' paiement(s)') +
                 card('Impayés', fmtMoney(overdueTotal), overdueTotal > 0 ? '#b91c1c' : '#0f172a', String(invOverdue.length) + ' facture(s) en retard') +
@@ -26667,13 +26841,13 @@
                 chartGoal.push(g);
                 var txCol = tx == null ? '#0f172a' : (tx >= 100 ? '#166534' : (tx >= 80 ? '#b45309' : '#b91c1c'));
                 monthRows += '<tr>' +
-                    '<td class="r-txt">' + esc(MONTH_FR[i - 1] + ' ' + year) + '</td>' +
+                    '<td class="r-txt">' + esc(MONTH_FR[i - 1] + ' ' + year) + (b.repris ? ' *' : '') + '</td>' +
                     '<td class="r-num">' + dec(b.prod) + '</td>' +
                     '<td class="r-num">' + (g != null ? dec(g) : '—') + '</td>' +
                     '<td class="r-num" style="color:' + txCol + ';font-weight:700">' + (tx != null ? dec(tx) + ' %' : '—') + '</td>' +
                     '<td class="r-num">' + (dispo != null ? dec(dispo) + ' %' : '—') + '</td>' +
                     '<td class="r-num">' + (uoa != null ? dec(uoa) + ' %' : '—') + '</td>' +
-                    '<td class="r-num">' + dec(b.bdn + b.stb + b.gsa) + '</td>' +
+                    '<td class="r-num">' + (reprisN && !(b.sched > 0) ? '—' : dec(b.bdn + b.stb + b.gsa)) + '</td>' +
                     '</tr>';
             }
             var monthTable = '<table class="daily-table"><thead><tr>' +
@@ -26692,7 +26866,8 @@
                 '<td class="r-num"><strong>' + (mMech != null ? dec(mMech) + ' %' : '—') + '</strong></td>' +
                 '<td class="r-num"><strong>' + (mUoa != null ? dec(mUoa) + ' %' : '—') + '</strong></td>' +
                 '<td class="r-num"><strong>' + dec(tot.bdn + tot.stb + tot.gsa) + '</strong></td>' +
-                '</tr></tbody></table>';
+                '</tr></tbody></table>' +
+                (reprisN ? '<p class="daily-table-note"><span>* Total mensuel repris du fichier :</span> ' + esc(hist.sources.join(', ')) + '. <span>Ces mois n\'ont pas de détail par poste : ni disponibilité, ni rendement, ni arrêts.</span></p>' : '');
 
             // Graphe mois par mois
             var chartHtml = '';
@@ -26706,11 +26881,11 @@
             // Tableau par machine (cumul annuel)
             var machKeys = Object.keys(byMachine).sort(function (a, b) { return byMachine[b].prod - byMachine[a].prod; });
             var machRows = machKeys.map(function (k) {
-                var bm = byMachine[k]; var rr = bm.used > 0 ? bm.prod / bm.used : null;
+                var bm = byMachine[k]; var rr = bm.used > 0 ? (reprisN ? bm.prodDaily : bm.prod) / bm.used : null;
                 var mm = bm.sMech > 0 ? bm.wMech / bm.sMech : null, mu = bm.sUoa > 0 ? bm.wUoa / bm.sUoa : null;
                 return '<tr><td class="machine-cell">' + esc(k) + '</td>' +
                     '<td class="r-num">' + dec(bm.prod) + '</td>' +
-                    '<td class="r-num">' + dec(bm.used) + '</td>' +
+                    '<td class="r-num">' + (reprisN && !(bm.used > 0) ? '—' : dec(bm.used)) + '</td>' +
                     '<td class="r-num">' + (rr != null ? dec(rr, 2) : 'N/A') + '</td>' +
                     '<td class="r-num">' + (mm != null ? dec(mm) + ' %' : 'N/A') + '</td>' +
                     '<td class="r-num">' + (mu != null ? dec(mu) + ' %' : 'N/A') + '</td></tr>';
@@ -26718,6 +26893,48 @@
             var machTable = '<table class="daily-table"><thead><tr><th class="machine-cell">Machine</th><th class="r-num">Prod. (m)</th><th class="r-num">H. util.</th><th class="r-num">Rendement</th><th class="r-num">Dispo</th><th class="r-num">UoA</th></tr></thead><tbody>' +
                 (machRows || '<tr><td class="daily-empty" colspan="6">Aucune donnée sur l\'année.</td></tr>') +
                 '<tr class="total"><td class="r-txt"><strong>Ensemble</strong></td><td class="r-num"><strong>' + dec(tot.prod) + '</strong></td><td class="r-num"><strong>' + dec(tot.used) + '</strong></td><td class="r-num"><strong>' + (rend != null ? dec(rend, 2) : 'N/A') + '</strong></td><td class="r-num"><strong>' + (mMech != null ? dec(mMech) + ' %' : 'N/A') + '</strong></td><td class="r-num"><strong>' + (mUoa != null ? dec(mUoa) + ' %' : 'N/A') + '</strong></td></tr></tbody></table>';
+
+            // Tableaux complémentaires (anciens totaux, année précédente)
+            var matrix = function (keys, cell, total, unit, extra) {
+                return '<table class="daily-table yr-matrix"><thead><tr><th class="r-txt">' + unit + '</th>' + MONTH_FR.map(function (m) { return '<th class="r-num">' + m + '</th>'; }).join('') + '<th class="r-num">Total</th></tr></thead><tbody>' + keys.map(function (n) {
+                    return '<tr><td class="r-txt">' + esc(n) + '</td>' + MONTH_FR.map(function (_, i) { var v = cell(n, year + '-' + String(i + 1).padStart(2, '0')); return '<td class="r-num">' + (v ? dec(v) : '') + '</td>'; }).join('') + '<td class="r-num"><strong>' + dec(total(n)) + '</strong></td></tr>';
+                }).join('') + (extra || '') + '</tbody></table>';
+            };
+            var totalRow = function (label, f, cls) { var t = 0; return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="r-txt">' + label + '</td>' + MONTH_FR.map(function (_, i) { var v = f(year + '-' + String(i + 1).padStart(2, '0')) || 0; t += v; return '<td class="r-num">' + (v ? dec(v) : '') + '</td>'; }).join('') + '<td class="r-num">' + dec(t) + '</td></tr>'; };
+            // Appelée à sa place dans le document : sec() numérote dans l'ordre d'appel.
+            var histSections = function () {
+            var out = '';
+            var hsec = function (t, b) { return sec(t, '<div style="break-inside:avoid;page-break-inside:avoid">' + b + '</div>'); };
+            if (reprisN) {
+                var hm = hist.months, hasRed = Object.keys(hm).some(function (k) { return hm[k].redrill > 0; });
+                out += hsec('Métrage par machine et par mois', matrix(machKeys.filter(function (n) { return byMachine[n].prod > 0; }), function (n, k) { return hm[k] && hm[k].machines[n]; }, function (n) { return byMachine[n].prod; }, 'Mètres',
+                    totalRow('Total', function (k) { return hm[k] && hm[k].prod; }, 'total') + (hasRed ? totalRow('Reforage (h)', function (k) { return hm[k] && hm[k].redrill; }) : '')) + (hasRed ? '<p class="daily-table-note">Reforage : heures des mois repris de fichier seulement.</p>' : ''));
+            }
+            // Répartition par entreprise, d'après le rattachement des foreuses (Sous-traitants).
+            if (hist && typeof _spSubs !== 'undefined' && _spSubs.length) {
+                var NR = 'Foreuse non rattachée', co = {}, own = {};
+                Object.keys(hist.months).forEach(function (k) { var mm = hist.months[k].machines; Object.keys(mm).forEach(function (n) {
+                    if (!(mm[n] > 0)) return;
+                    var c = _phCompany(n) || NR; co[c] = co[c] || {}; co[c][k] = (co[c][k] || 0) + mm[n]; (own[c] = own[c] || {})[n] = 1;
+                }); });
+                var cSum = function (c) { return Object.keys(co[c]).reduce(function (t, k) { return t + co[c][k]; }, 0); }, cKeys = Object.keys(co).sort(function (a, b) { return a === NR ? 1 : b === NR ? -1 : cSum(b) - cSum(a); });
+                if (cKeys.length > 1) out += hsec('Production par entreprise', matrix(cKeys, function (c, k) { return co[c][k]; }, cSum, 'Mètres', totalRow('Total', function (k) { return hist.months[k] && hist.months[k].prod; }, 'total')) +
+                    '<p class="daily-table-note">' + cKeys.map(function (c) { return '<span>' + esc(c) + '</span> : ' + Object.keys(own[c]).sort().map(esc).join(', ') + ' (' + dec(cSum(c) / hist.total * 100, 1) + ' %)'; }).join(' · ') + '</p><p class="daily-table-note">Selon le rattachement actuel des foreuses aux sous-traitants.</p>');
+            }
+            if (hist && histPrev && histPrev.total > 0 && tot.prod > 0) {
+                var pA = 0, pB = 0, pRows = MONTH_FR.map(function (m, i) {
+                    var k = String(i + 1).padStart(2, '0'), a = histPrev.months[(year - 1) + '-' + k], b = hist.months[year + '-' + k], va = a && a.prod > 0 ? a.prod : null, vb = b && b.prod > 0 ? b.prod : null, d = va != null && vb != null ? vb - va : null;
+                    if (d != null) { pA += va; pB += vb; }
+                    return '<tr><td class="r-txt">' + m + '</td><td class="r-num">' + (va != null ? dec(va) : '—') + '</td><td class="r-num">' + (vb != null ? dec(vb) : '—') + '</td><td class="r-num">' + (d != null ? (d >= 0 ? '+' : '−') + dec(Math.abs(d)) : '—') + '</td><td class="r-num">' + (d != null ? (d >= 0 ? '+' : '−') + dec(Math.abs(d / va * 100), 1) + ' %' : '—') + '</td></tr>';
+                }).join('');
+                out += hsec('Comparaison avec l\'année précédente', '<table class="daily-table"><thead><tr><th class="r-txt">Mois</th><th class="r-num">' + (year - 1) + ' (m)</th><th class="r-num">' + year + ' (m)</th><th class="r-num">Écart (m)</th><th class="r-num">Évolution</th></tr></thead><tbody>' + pRows +
+                    (pA > 0 ? '<tr class="total"><td class="r-txt">Mois comparables</td><td class="r-num">' + dec(pA) + '</td><td class="r-num">' + dec(pB) + '</td><td class="r-num">' + (pB >= pA ? '+' : '−') + dec(Math.abs(pB - pA)) + '</td><td class="r-num">' + (pB >= pA ? '+' : '−') + dec(Math.abs((pB - pA) / pA * 100), 1) + ' %</td></tr>' : '') + '</tbody></table><p class="daily-table-note">Mois comparables : mois renseignés les deux années.</p>');
+            }
+            var hk = hist ? Object.keys(hist.hours).sort() : [];
+            if (hk.length) out += hsec('Heures des engins', matrix(hk, function (n, k) { return hist.hours[n][k]; }, function (n) { return Object.keys(hist.hours[n]).reduce(function (t, k) { return t + hist.hours[n][k]; }, 0); }, 'Heures',
+                totalRow('Total', function (k) { return hk.reduce(function (t, n) { return t + (hist.hours[n][k] || 0); }, 0); }, 'total')) + '<p class="daily-table-note">Totaux mensuels repris de fichier.</p>');
+            return out;
+            };
 
             // Arrêts annuels
             var totStops = tot.bdn + tot.stb + tot.gsa + tot.prd + tot.other;
@@ -26764,11 +26981,12 @@
                 [{ label: 'Facturé :', value: fmtMoney(invTotal) }, { label: 'Encaissé :', value: fmtMoney(payTotal) }, { label: 'Impayés :', value: fmtMoney(overdueTotal) }]
             ];
             var generatedAt = new Date().toLocaleString('fr-FR');
+
             var sectionN = 0;
             function sec(title, body) { sectionN += 1; var n = (sectionN < 10 ? '0' : '') + sectionN; return '<section class="daily-section"><h2><span class="daily-section-number">' + n + '</span>' + title + '</h2>' + body + '</section>'; }
 
             // Styles additionnels pour les zones commentaires + barre d'actions
-            var extraCss = '' +
+            var extraCss = 'table.daily-table.yr-matrix th,table.daily-table.yr-matrix td{padding:3px 2px!important;font-size:8px!important;overflow-wrap:normal;}' +
                 '.yr-comment-wrap { border: 1px dashed #b45309; border-radius: 6px; padding: 10px 12px; background: #fff8ec; }' +
                 '.yr-comment { min-height: 90px; outline: none; color: #1c1917; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }' +
                 '.yr-comment:empty:before { content: attr(data-placeholder); color: #a16207; font-style: italic; }' +
@@ -26802,6 +27020,7 @@
                 sec('Comparaison mensuelle', monthTable) +
                 sectionBlock(SECTIONS[1]) +
                 sec('Performance par machine (cumul annuel)', machTable) +
+                histSections() +
                 sec('Répartition des arrêts de l\'année', stopTable) +
                 sectionBlock(SECTIONS[3]) +
                 sec('Bilan financier', financeTable + '<p class="daily-table-note">Facturé = émises dans l\'année · Encaissé = paiements reçus dans l\'année · Impayés = factures ' + year + ' échues et non soldées à ce jour.</p>') +
