@@ -10242,8 +10242,8 @@
         // ============================================================
         // Une ligne par saisie sur le serveur (routes/quarry.js). Le stock est calculé :
         // initial + concassage + retours − ventes ± ajustements.
-        var CQ_LISTS = ['fronts', 'tirs', 'concassages', 'stocks', 'pesees', 'mouvements'];
-        var CQ_KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements' };
+        var CQ_LISTS = ['fronts', 'tirs', 'concassages', 'stocks', 'pesees', 'mouvements', 'couts'];
+        var CQ_KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements', cout: 'couts' };
         var _cq = { ent: null, data: null, error: '', busy: false };
         function _cqEnt() { return (window.API && window.API.getEnterpriseId && window.API.getEnterpriseId()) || ''; }
         function _cqKey() { return 'ged_cq_data_' + (_cqEnt() || '0'); }
@@ -10419,7 +10419,7 @@
         // ── Stocks granulats ──
         window.cqAddStock = function () {
             if (!_cqVal('cqSGrade')) { alert('Grade requis.'); return; }
-            return _cqSave('stock', { grade: _cqVal('cqSGrade'), designation: _cqVal('cqSDesig'), densite: _cqNum('cqSDens'), qteInitiale: _cqNum('cqSQte'), notes: _cqVal('cqSNotes') });
+            return _cqSave('stock', { grade: _cqVal('cqSGrade'), designation: _cqVal('cqSDesig'), densite: _cqNum('cqSDens'), seuil: _cqNum('cqSSeuil'), qteInitiale: _cqNum('cqSQte'), notes: _cqVal('cqSNotes') });
         };
         window.cqAjusterStock = async function (id, sens) {
             var s = getCQData().stocks.find(function (x) { return x.id === id; });
@@ -10451,6 +10451,10 @@
             if (tare < 0 || tare >= brut) { alert('La tare doit être ≥ 0 et inférieure au poids brut.'); return; }
             if (!pick.grade) { alert('Choisissez le grade : la pesée modifie le stock.'); return; }
             return _cqSave('pesee', { date: _cqVal('cqPDate'), heure: _cqVal('cqPHeure'), type: _cqVal('cqPType') || 'sortie', grade: pick.grade, stockId: pick.stockId, poidsBrut: brut, tare: tare, clientId: parseInt(_cqVal('cqPClientId'), 10) || null, client: _cqVal('cqPClient'), numBL: _cqVal('cqPBL'), camion: _cqVal('cqPCamion'), chauffeur: _cqVal('cqPChauffeur'), unite: _cqVal('cqPUnite'), prixUnitaire: _cqNum('cqPPrix'), notes: _cqVal('cqPNotes') });
+        };
+        window.cqSetSeuil = async function (id) {
+            try { await apiRequest('/quarry/records/' + encodeURIComponent(id) + '/seuil', 'PUT', { seuil: _cqNum('cqSSeuil_' + id) }); await cqSyncFromServer(); alert('Seuil enregistré.'); }
+            catch (e) { alert('Non enregistré : ' + (e.message || e)); }
         };
         window.cqSetDensite = async function (id) {
             try { await apiRequest('/quarry/records/' + encodeURIComponent(id) + '/densite', 'PUT', { densite: _cqNum('cqSDens_' + id) }); await cqSyncFromServer(); alert('Densité enregistrée.'); }
@@ -10575,6 +10579,123 @@
         };
         window.cqDeletePesee = function (id) { return _cqDelete(id, 'Supprimer cette pesée ? Le stock sera recalculé.'); };
 
+        // ── Pilotage : coûts du mois minier rapportés à la production ──
+        var CQ_POSTES = { explosif: 'Explosif', gasoil: 'Gasoil', main_oeuvre: 'Main-d\'œuvre', maintenance: 'Maintenance', autre: 'Autre dépense' };
+        // Mois minier d'une saisie, selon le jour de coupure de son propre site.
+        function _cqMoisDe(x) { return miningMonthKey(x.date, x.siteId || currentSiteId); }
+        function _cqMonth(data, ym) {
+            var inM = function (x) { return _cqMoisDe(x) === ym; }, sum = function (l, f) { return l.reduce(function (t, x) { return t + (parseFloat(typeof f === 'string' ? x[f] : f(x)) || 0); }, 0); };
+            var tirs = data.tirs.filter(inM), conc = data.concassages.filter(inM), pes = data.pesees.filter(inM), couts = data.couts.filter(function (c) { return c.mois === ym; });
+            // Ratios : seulement les saisies qui portent les deux chiffres.
+            var tv = tirs.filter(function (t) { return parseFloat(t.volumeBCM) > 0; }), cp = conc.filter(function (c) { return parseFloat(c.tonneProduite) > 0; });
+            var sorties = pes.filter(function (p) { return p.type === 'sortie'; }), sens = function (f) { return function (p) { return f(p) * (p.type === 'entree' ? -1 : 1); }; };
+            var m = { ym: ym, conc: conc, pes: pes, couts: couts, bcm: sum(tirs, 'volumeBCM'), prod: sum(conc, 'tonneProduite'), livre: sum(sorties, _cqNet), ventes: sum(pes, sens(_cqAmount)),
+                poste: {}, total: sum(couts, 'montant'), litres: sum(couts, 'litres'),
+                sansVolume: tirs.length - tv.length, sansProd: conc.length - cp.length, sansPrix: sorties.filter(function (p) { return !(parseFloat(p.prixUnitaire) > 0); }).length,
+                gasoilSansLitres: couts.filter(function (c) { return c.poste === 'gasoil' && !(parseFloat(c.litres) > 0); }).length };
+            Object.keys(CQ_POSTES).forEach(function (k) { m.poste[k] = sum(couts.filter(function (c) { return c.poste === k; }), 'montant'); });
+            m.manque = ['explosif', 'gasoil', 'main_oeuvre', 'maintenance'].filter(function (k) { return !m.poste[k]; });
+            m.poudre = tv.length ? sum(tv, 'chargeKg') / sum(tv, 'volumeBCM') : null;
+            m.rendement = cp.length ? sum(cp, 'tonneProduite') / sum(cp, 'tonneBrut') * 100 : null;
+            m.coutT = m.total > 0 && m.prod > 0 ? m.total / m.prod : null;
+            m.coutM3 = m.total > 0 && m.bcm > 0 ? m.total / m.bcm : null;
+            m.litresT = m.litres > 0 && m.prod > 0 ? m.litres / m.prod : null;
+            m.vide = !(tirs.length + conc.length + pes.length + couts.length);
+            return m;
+        }
+        function _cqMoisChoisi() { return window._cqMois || miningMonthKey(getLocalDateStrCq(), currentSiteId); }
+        window.cqSetMois = function (v) { window._cqMois = /^\d{4}-\d{2}$/.test(v) ? v : ''; renderCarriere(); };
+        window.cqAddCout = function () {
+            var d = { mois: _cqMoisChoisi(), poste: _cqVal('cqKPoste'), montant: _cqNum('cqKMontant'), litres: _cqVal('cqKPoste') === 'gasoil' ? _cqNum('cqKLitres') : 0, notes: _cqVal('cqKNotes') };
+            if (!d.poste) { alert('Choisissez le type de dépense.'); return; }
+            if (d.montant <= 0) { alert('Montant requis (> 0).'); return; }
+            if (d.poste === 'autre' && !d.notes) { alert('Précisez la dépense dans les notes.'); return; }
+            if (getCQData().couts.some(function (c) { return c.mois === d.mois && c.poste === d.poste && c.montant === d.montant && (c.siteId || null) == _cqSite(); }) &&
+                !confirm('Cette dépense existe déjà ce mois-ci avec le même montant. L\'enregistrer une deuxième fois ?')) return;
+            return _cqSave('cout', d);
+        };
+        window.cqDeleteCout = function (id) { return _cqDelete(id, 'Supprimer cette dépense ?'); };
+        window.cqSaveObjectifs = async function () {
+            try { await apiRequest('/quarry/objectifs', 'PUT', { siteId: _cqSite(), coutMaxT: _cqNum('cqOCout'), gasoilMaxT: _cqNum('cqOGasoil') }); await cqSyncFromServer(); alert('Seuils enregistrés.'); }
+            catch (e) { alert('Non enregistré : ' + (e.message || e)); }
+        };
+        function _cqPilotage(data, h) {
+            var esc = h.esc, kpi = h.kpi, ym = _cqMoisChoisi(), m = _cqMonth(data, ym), voit = !!(_cq.data && _cq.data.voitCouts), rg = miningMonthRange(ym, currentSiteId);
+            var n = function (v, d) { return Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: d == null ? 1 : d }); };
+            var xof = function (v) { return formatCurrency(Math.round(v), 'XOF'); }, fr = function (s) { return s.split('-').reverse().join('/'); };
+            var F = 'class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"', lab = function (t) { return '<label class="block text-xs text-slate-500 mb-1">' + t + '</label>'; };
+            var B = 'class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg font-semibold text-sm"';
+            var panel = function (t, inner) { return '<div class="ged-content-panel rounded-xl p-5 mb-5"><h3 class="font-bold text-sm mb-3" style="color:var(--ged-black)">' + t + '</h3>' + inner + '</div>'; };
+            var th = function (t, l) { return '<th class="px-3 py-2 ' + (l ? 'text-left' : 'text-right') + '">' + t + '</th>'; }, td = function (v, s) { return '<td class="px-3 py-2 text-right font-mono"' + (s ? ' style="' + s + '"' : '') + '>' + v + '</td>'; };
+            var table = function (head, rows) { return '<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="font-size:11px;text-transform:uppercase;color:#64748B;background:rgba(0,0,0,0.15)">' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div>'; };
+            var TR = '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">';
+            var note = function (color, icon, t, sub) { return '<div style="background:' + color + '14;border:1px solid ' + color + '55;border-radius:12px;padding:12px 16px;margin-bottom:12px;display:flex;align-items:center;gap:12px"><span style="font-size:20px">' + icon + '</span><div><p class="font-bold text-sm" style="color:' + color + '">' + t + '</p>' + (sub ? '<p class="text-xs text-slate-400 mt-1">' + sub + '</p>' : '') + '</div></div>'; };
+            var o = (h.site && ((_cq.data || {}).objectifs || []).find(function (x) { return x.siteId == h.site; })) || (!_cqSites().length && ((_cq.data || {}).objectifs || [])[0]) || {};
+
+            var html = '<div class="flex flex-wrap items-end gap-3 mb-5"><div>' + lab('Mois minier') + '<input id="cqMois" type="month" value="' + ym + '" onchange="cqSetMois(this.value)" ' + F + '></div>' +
+                '<p class="text-xs text-slate-400 pb-2"><span>Période :</span> ' + (currentSiteId || _cqSites().length < 2 ? fr(rg.start) + ' → ' + fr(rg.end) : '<span>selon le jour de coupure de chaque site</span>') + '</p></div>';
+
+            // Alertes
+            data.stocks.forEach(function (s) {
+                var q = parseFloat(s.qteDisponible) || 0, min = parseFloat(s.seuil) || 0;
+                if (q > 0 && !(min > 0 && q <= min)) return;
+                html += note(q <= 0 ? '#DC3545' : '#F5B800', q <= 0 ? '🔴' : '🟡', '<span>' + (q < 0 ? 'Stock négatif' : q === 0 ? 'Stock épuisé' : 'Stock bas') + '</span> : ' + esc(s.grade + (s.designation ? ' · ' + s.designation : '')) + h.tag(s), n(q) + ' t' + (min > 0 ? ' · <span>seuil</span> ' + n(min) + ' t' : ''));
+            });
+            if (voit && o.coutMaxT > 0 && m.coutT > o.coutMaxT) html += note('#DC3545', '🔴', 'Coût par tonne au-dessus du seuil', xof(m.coutT) + '/t · <span>seuil</span> ' + xof(o.coutMaxT) + '/t');
+            if (voit && o.gasoilMaxT > 0 && m.litresT > o.gasoilMaxT) html += note('#DC3545', '🔴', 'Gasoil par tonne au-dessus du seuil', n(m.litresT, 2) + ' L/t · <span>seuil</span> ' + n(o.gasoilMaxT, 2) + ' L/t');
+
+            // Ce qui manque pour que les chiffres soient complets
+            var miss = [];
+            if (voit && m.total > 0 && m.manque.length) miss.push('<span>Coût incomplet, il manque :</span> ' + m.manque.map(function (k) { return '<span>' + CQ_POSTES[k] + '</span>'; }).join(', '));
+            if (voit && m.gasoilSansLitres) miss.push('<span>' + m.gasoilSansLitres + ' dépense(s) de gasoil sans litres</span>');
+            if (m.sansVolume) miss.push('<span>' + m.sansVolume + ' tir(s) sans volume abattu</span>');
+            if (m.sansProd) miss.push('<span>' + m.sansProd + ' session(s) de concassage sans tonnage produit</span>');
+            if (m.sansPrix) miss.push('<span>' + m.sansPrix + ' pesée(s) de sortie sans prix</span>');
+            if (miss.length) html += note('#F5B800', '⚠️', 'Chiffres du mois incomplets', miss.join('<br>'));
+
+            var partiel = m.manque.length ? '#F5B800' : '';
+            html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">' +
+                (voit ? kpi('Coût par tonne produite', m.coutT === null ? '—' : xof(m.coutT), partiel) + kpi('Coût par m³ abattu', m.coutM3 === null ? '—' : xof(m.coutM3), partiel) +
+                    kpi('Gasoil par tonne', m.litresT === null ? '—' : n(m.litresT, 2) + ' L/t', '') : '') +
+                kpi('Facteur de poudre', m.poudre === null ? '—' : n(m.poudre, 3) + ' kg/m³', '') +
+                kpi('Granulats produits', m.prod ? n(m.prod) + ' t' : '—', '') + kpi('Rendement concassage', m.rendement === null ? '—' : n(m.rendement) + ' %', '') +
+                kpi('Tonnage livré', m.livre ? n(m.livre) + ' t' : '—', '') + kpi('Ventes HT', m.ventes ? xof(m.ventes) : '—', '#28A745') + '</div>';
+
+            if (voit) {
+                var rows = Object.keys(CQ_POSTES).filter(function (k) { return m.poste[k] > 0; }).map(function (k) {
+                    return TR + '<td class="px-3 py-2">' + CQ_POSTES[k] + '</td>' + td(xof(m.poste[k])) + td(m.prod ? xof(m.poste[k] / m.prod) : '—') + td(m.bcm ? xof(m.poste[k] / m.bcm) : '—') + td(n(m.poste[k] / m.total * 100) + ' %') + '</tr>';
+                }).join('');
+                var diff = m.ventes - m.total;
+                if (rows) html += panel('💰 Coûts du mois', table(th('Dépense', 1) + th('Montant') + th('Par tonne produite') + th('Par m³ abattu') + th('Part'), rows +
+                    '<tr class="font-bold"><td class="px-3 py-2">Total</td>' + td(xof(m.total)) + td(m.coutT === null ? '—' : xof(m.coutT)) + td(m.coutM3 === null ? '—' : xof(m.coutM3)) + td('') + '</tr>') +
+                    '<p class="text-sm mt-3"><span>Ventes HT moins coûts saisis :</span> <b class="font-mono" style="color:' + (diff < 0 ? '#DC3545' : '#28A745') + '">' + xof(diff) + '</b></p>');
+                if (_cqNeedsSite()) html += note('#F5B800', '📍', 'Choisissez un site en haut de la page pour enregistrer.');
+                else html += panel('➕ Ajouter une dépense du mois', '<div class="grid grid-cols-2 md:grid-cols-4 gap-3"><div>' + lab('Dépense *') + '<select id="cqKPoste" onchange="document.getElementById(\'cqKLBox\').style.display=this.value===\'gasoil\'?\'\':\'none\'" ' + F + '><option value="">—</option>' +
+                    Object.keys(CQ_POSTES).map(function (k) { return '<option value="' + k + '">' + CQ_POSTES[k] + '</option>'; }).join('') + '</select></div><div>' + lab('Montant (FCFA) *') + '<input id="cqKMontant" type="number" min="0" step="1" ' + F + '></div>' +
+                    '<div id="cqKLBox" style="display:none">' + lab('Litres') + '<input id="cqKLitres" type="number" min="0" step="0.1" ' + F + '></div><div>' + lab('Notes') + '<input id="cqKNotes" ' + F + '></div></div><button onclick="cqAddCout()" class="mt-3 bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg font-semibold text-sm">Ajouter</button>');
+                if (m.couts.length) html += panel('Dépenses saisies', table(th('Dépense', 1) + th('Montant') + th('Litres') + th('Notes', 1) + th('Saisi par', 1) + th(''), m.couts.map(function (c) {
+                    return TR + '<td class="px-3 py-2">' + (CQ_POSTES[c.poste] || esc(c.poste)) + h.tag(c) + '</td>' + td(xof(c.montant)) + td(c.litres ? n(c.litres) : '—') + '<td class="px-3 py-2">' + esc(c.notes) + '</td><td class="px-3 py-2">' + esc(c.createdBy) + '</td><td class="px-3 py-2 text-right">' + (c.pending ? '' : '<button onclick="cqDeleteCout(\'' + esc(c.id) + '\')" class="text-red-400 text-xs">Supprimer</button>') + '</td></tr>';
+                }).join('')));
+                if (h.site || !_cqSites().length) html += panel('🔔 Seuils d\'alerte du site', '<div class="flex flex-wrap items-end gap-3"><div>' + lab('Coût maximum (FCFA/t)') + '<input id="cqOCout" type="number" min="0" step="1" value="' + (o.coutMaxT || '') + '" ' + F + '></div><div>' + lab('Gasoil maximum (L/t)') + '<input id="cqOGasoil" type="number" min="0" step="0.01" value="' + (o.gasoilMaxT || '') + '" ' + F + '></div><button onclick="cqSaveObjectifs()" ' + B + '>Enregistrer</button></div><p class="text-xs text-slate-400 mt-2">Champ vide = pas d\'alerte. Le seuil de chaque granulat se règle dans l\'onglet Stocks.</p>');
+            }
+
+            // Par granulat, puis évolution
+            var grades = Array.from(new Set(m.conc.concat(m.pes, data.stocks).map(function (x) { return x.grade || ''; }).filter(Boolean)));
+            if (grades.length) html += panel('Production et livraisons du mois par granulat', table(th('Grade', 1) + th('Produit (t)') + th('Livré (t)') + th('Écart (t)') + th('Stock actuel (t)'), grades.map(function (g) {
+                var of = function (l, f) { return l.filter(function (x) { return x.grade === g; }).reduce(function (t, x) { return t + (parseFloat(f(x)) || 0); }, 0); };
+                var a = of(m.conc, function (c) { return c.tonneProduite; }), b = of(m.pes.filter(function (p) { return p.type === 'sortie'; }), _cqNet), q = of(data.stocks, function (s) { return s.qteDisponible; });
+                return TR + '<td class="px-3 py-2">' + esc(g) + '</td>' + td(a ? n(a) : '—') + td(b ? n(b) : '—') + td(a || b ? (a > b ? '+' : '') + n(a - b) : '—') + td(n(q), 'color:' + (q > 0 ? '#28A745' : '#DC3545')) + '</tr>';
+            }).join('')));
+            var mois = Array.from(new Set(data.tirs.concat(data.concassages, data.pesees).map(_cqMoisDe).concat(data.couts.map(function (c) { return c.mois; })).filter(function (x) { return /^\d{4}-\d{2}$/.test(x); }))).sort().reverse().slice(0, 6);
+            if (mois.length > 1) html += panel('📈 Derniers mois saisis', table(th('Mois', 1) + th('Produit (t)') + th('Livré (t)') + th('Ventes HT') + (voit ? th('Coûts') + th('Coût/t') + th('Gasoil (L/t)') : ''), mois.map(function (k) {
+                var x = _cqMonth(data, k), part = x.total > 0 && x.manque.length ? ' *' : '';
+                return TR + '<td class="px-3 py-2"><button onclick="cqSetMois(\'' + k + '\')" style="text-decoration:underline">' + k.slice(5) + '/' + k.slice(0, 4) + '</button></td>' + td(x.prod ? n(x.prod) : '—') + td(x.livre ? n(x.livre) : '—') + td(x.ventes ? xof(x.ventes) : '—') +
+                    (voit ? td(x.total ? xof(x.total) + part : '—') + td(x.coutT === null ? '—' : xof(x.coutT) + part) + td(x.litresT === null ? '—' : n(x.litresT, 2)) : '') + '</tr>';
+            }).join('')) + (voit ? '<p class="text-xs text-slate-400 mt-2">* Coût incomplet : une ou plusieurs dépenses ne sont pas saisies.</p>' : ''));
+            if (m.vide) html += '<p class="text-sm text-slate-400 text-center p-4">Aucune saisie pour ce mois.</p>';
+            return html;
+        }
+
         function renderCarriere() {
             var el = document.getElementById('carriereContent');
             if (!el) return;
@@ -10633,19 +10754,6 @@
                     kpi('Tonnage livré', totLivre > 0 ? totLivre.toFixed(1) + ' t' : '—', '#F5B800') +
                     kpi('Recette FCFA', totRecette > 0 ? fmt(Math.round(totRecette)) + ' FCFA' : '—', '#28A745') +
                     kpi('Pesées entrée', pesesEntree.length || '—', '');
-            } else if (tab === 'pilotage') {
-                var totChargePil = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.chargeKg) || 0); }, 0);
-                var totVolumePil = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.volumeBCM) || 0); }, 0);
-                var fpoudre = totVolumePil > 0 ? (totChargePil / totVolumePil).toFixed(3) : null;
-                var totBrutPil = data.concassages.reduce(function (s, c) { return s + (parseFloat(c.tonneBrut) || 0); }, 0);
-                var totProdPil = data.concassages.reduce(function (s, c) { return s + (parseFloat(c.tonneProduite) || 0); }, 0);
-                var rendPil = totBrutPil > 0 ? (totProdPil / totBrutPil * 100).toFixed(1) : null;
-                var totLivrePil = data.pesees.filter(function (p) { return p.type === 'sortie'; }).reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-                var totRecettePil = data.pesees.filter(function (p) { return p.type === 'sortie'; }).reduce(function (s, p) { return s + _cqAmount(p); }, 0);
-                kpiRow = kpi('Facteur de poudre', fpoudre ? fpoudre + ' kg/m³' : '—', '') +
-                    kpi('Rendement concassage', rendPil ? rendPil + ' %' : '—', rendPil >= 85 ? '#28A745' : rendPil >= 70 ? '#F5B800' : '#DC3545') +
-                    kpi('Tonnage livré', totLivrePil > 0 ? totLivrePil.toFixed(1) + ' t' : '—', '#F5B800') +
-                    kpi('Recette FCFA', totRecettePil > 0 ? fmt(Math.round(totRecettePil)) + ' FCFA' : '—', '#28A745');
             } else {
                 var activeFronts = data.fronts.filter(function (f) { return f.status !== 'TERMINÉ'; }).length;
                 var totVolume = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.volumeBCM) || 0); }, 0);
@@ -10763,6 +10871,7 @@
                 ['', ...grades].map(function (g) { return '<option value="' + g + '">' + (g || '—') + '</option>'; }).join('') + '</select></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Désignation commerciale</label><input id="cqSDesig" placeholder="Ex. Gravier concassé 10/20" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Densité (t/m³)</label><input id="cqSDens" type="number" min="0" step="0.01" placeholder="Pour vendre au m³" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Seuil d\'alerte (t)</label><input id="cqSSeuil" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Stock initial (t)</label><input id="cqSQte" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Notes</label><input id="cqSNotes" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '</div><button onclick="cqAddStock()" class="mt-3 bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded-lg font-semibold text-sm">Ajouter</button></div>';
@@ -10776,7 +10885,7 @@
             };
             var sCards = data.stocks.map(function (s) {
                 var qte = parseFloat(s.qteDisponible) || 0;
-                var qteColor = qte <= 0 ? '#DC3545' : qte < 50 ? '#F5B800' : '#28A745';
+                var qteColor = qte <= 0 ? '#DC3545' : qte <= (parseFloat(s.seuil) || 0) ? '#F5B800' : '#28A745';
                 return '<div class="ged-content-panel rounded-xl p-5">' +
                     '<div class="flex justify-between items-start mb-3">' +
                     '<div><p class="font-bold text-sm" style="color:var(--ged-yellow)">' + esc(s.grade) + tag(s) + '</p>' +
@@ -10795,6 +10904,9 @@
                     '<div class="flex gap-2 items-center mt-3 text-xs text-slate-400"><label for="cqSDens_' + s.id + '">Densité (t/m³)</label>' +
                     '<input id="cqSDens_' + s.id + '" type="number" min="0" step="0.01" value="' + (parseFloat(s.densite) > 0 ? parseFloat(s.densite) : '') + '" class="w-20 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
                     '<button onclick="cqSetDensite(\'' + s.id + '\')" class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-1 rounded font-bold">Enregistrer</button></div>' +
+                    '<div class="flex gap-2 items-center mt-2 text-xs text-slate-400"><label for="cqSSeuil_' + s.id + '">Seuil d\'alerte (t)</label>' +
+                    '<input id="cqSSeuil_' + s.id + '" type="number" min="0" step="0.5" value="' + (parseFloat(s.seuil) > 0 ? parseFloat(s.seuil) : '') + '" class="w-20 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
+                    '<button onclick="cqSetSeuil(\'' + s.id + '\')" class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-1 rounded font-bold">Enregistrer</button></div>' +
                     '</div>';
             }).join('');
             var stocksTab = sForm +
@@ -10856,60 +10968,8 @@
                 : '<div class="ged-content-panel rounded-xl p-8 text-center"><p style="font-size:40px">⚖️</p><p class="font-bold mt-2" style="color:var(--ged-black)">Aucune pesée enregistrée</p><p class="text-sm text-slate-500 mt-1">Enregistrez vos pesées ci-dessus.</p></div>';
             var peseeTab = pForm + _cqInvoicePanel() + pTable;
 
-            // ── Onglet Pilotage ──
-            var totChargePilot = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.chargeKg) || 0); }, 0);
-            var totVolumePilot = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.volumeBCM) || 0); }, 0);
-            var fpoudrePilot = totVolumePilot > 0 ? (totChargePilot / totVolumePilot) : null;
-            var totBrutPilot = data.concassages.reduce(function (s, c) { return s + (parseFloat(c.tonneBrut) || 0); }, 0);
-            var totProdPilot = data.concassages.reduce(function (s, c) { return s + (parseFloat(c.tonneProduite) || 0); }, 0);
-            var rendPilot = totBrutPilot > 0 ? (totProdPilot / totBrutPilot * 100) : null;
-            var sortiesPilot = data.pesees.filter(function (p) { return p.type === 'sortie'; });
-            var totLivrePilot = sortiesPilot.reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-            var totRecettePilot = sortiesPilot.reduce(function (s, p) { return s + _cqAmount(p); }, 0);
-            var stocksZero = data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) <= 0; });
-            var ecartProdVente = totProdPilot > 0 && totLivrePilot > 0 ? totProdPilot - totLivrePilot : null;
-            var pilKpis =
-                '<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">' +
-                kpi('Facteur de poudre', fpoudrePilot !== null ? fpoudrePilot.toFixed(3) + ' kg/m³' : '—', '') +
-                kpi('Rendement concassage', rendPilot !== null ? rendPilot.toFixed(1) + ' %' : '—', rendPilot !== null ? (rendPilot >= 85 ? '#28A745' : rendPilot >= 70 ? '#F5B800' : '#DC3545') : '') +
-                kpi('Tonnage livré', totLivrePilot > 0 ? totLivrePilot.toFixed(1) + ' t' : '—', '#F5B800') +
-                kpi('Recette FCFA', totRecettePilot > 0 ? fmt(Math.round(totRecettePilot)) + ' FCFA' : '—', '#28A745') +
-                '</div>';
-            var pilAlerts = '';
-            if (stocksZero.length > 0) {
-                pilAlerts += '<div style="background:rgba(220,53,69,.08);border:1px solid rgba(220,53,69,.3);border-radius:12px;padding:14px 18px;margin-bottom:12px;display:flex;align-items:center;gap:12px"><span style="font-size:22px">🔴</span><div><p class="font-bold text-sm" style="color:#DC3545">' + stocksZero.length + ' grade' + (stocksZero.length > 1 ? 's' : '') + ' en rupture de stock</p><p class="text-xs text-slate-400 mt-1">' + stocksZero.map(function (s) { return esc(s.grade); }).join(', ') + '</p></div></div>';
-            }
-            if (ecartProdVente !== null) {
-                var ecartAbs = Math.abs(ecartProdVente);
-                if (ecartAbs > 1) {
-                    var ecartSign = ecartProdVente > 0 ? '+ ' : '− ';
-                    var ecartColor = ecartProdVente > 0 ? '#F5B800' : '#DC3545';
-                    var ecartMsg = ecartProdVente > 0 ? 'Surplus produit non livré' : 'Livraisons supérieures à la production enregistrée';
-                    pilAlerts += '<div style="background:rgba(245,184,0,.08);border:1px solid rgba(245,184,0,.3);border-radius:12px;padding:14px 18px;margin-bottom:12px;display:flex;align-items:center;gap:12px"><span style="font-size:22px">⚠️</span><div><p class="font-bold text-sm" style="color:' + ecartColor + '">' + ecartMsg + ' — écart ' + ecartSign + ecartAbs.toFixed(1) + ' t</p><p class="text-xs text-slate-400 mt-1">Produit concassé : ' + totProdPilot.toFixed(1) + ' t · Livré (pesées sortie) : ' + totLivrePilot.toFixed(1) + ' t</p></div></div>';
-                }
-            }
-            var gradesAll = Array.from(new Set(
-                data.concassages.map(function (c) { return c.grade || ''; })
-                    .concat(data.pesees.map(function (p) { return p.grade || ''; }))
-                    .filter(function (g) { return g; })
-            ));
-            var byGradeRows = gradesAll.map(function (g) {
-                var prodG = data.concassages.filter(function (c) { return c.grade === g; }).reduce(function (s, c) { return s + (parseFloat(c.tonneProduite) || 0); }, 0);
-                var livrG = data.pesees.filter(function (p) { return p.type === 'sortie' && p.grade === g; }).reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-                var stk = data.stocks.filter(function (s) { return s.grade === g; }).reduce(function (t, s) { return t + (parseFloat(s.qteDisponible) || 0); }, 0);
-                var ecG = prodG > 0 ? prodG - livrG : null;
-                return '<tr style="border-bottom:1px solid rgba(255,255,255,0.06)">' +
-                    '<td class="px-3 py-2"><span style="background:rgba(99,102,241,.12);color:#818CF8;padding:2px 8px;border-radius:6px;font-size:12px">' + esc(g) + '</span></td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm">' + (prodG > 0 ? prodG.toFixed(1) + ' t' : '—') + '</td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm">' + (livrG > 0 ? livrG.toFixed(1) + ' t' : '—') + '</td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm" style="color:' + (parseFloat(stk) > 0 ? '#28A745' : '#DC3545') + '">' + parseFloat(stk).toFixed(1) + ' t' + '</td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm" style="color:' + (ecG !== null ? (ecG < 0 ? '#DC3545' : '#28A745') : '#94A3B8') + '">' + (ecG !== null ? (ecG >= 0 ? '+' : '') + ecG.toFixed(1) + ' t' : '—') + '</td>' +
-                    '</tr>';
-            }).join('');
-            var byGradeTable = gradesAll.length
-                ? '<div class="ged-content-panel rounded-xl overflow-hidden"><div class="px-5 py-3 border-b border-slate-700"><h3 class="font-bold text-sm" style="color:var(--ged-black)">Production vs. Livraison par grade</h3></div><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="font-size:11px;text-transform:uppercase;color:#64748B;background:rgba(0,0,0,0.15)"><th class="px-3 py-2 text-left">Grade</th><th class="px-3 py-2 text-right">Produit (t)</th><th class="px-3 py-2 text-right">Livré (t)</th><th class="px-3 py-2 text-right">Stock</th><th class="px-3 py-2 text-right">Écart</th></tr></thead><tbody>' + byGradeRows + '</tbody></table></div></div>'
-                : '<div class="ged-content-panel rounded-xl p-6 text-center text-slate-500 text-sm">Aucune donnée de production ou de pesée — ajoutez des sessions de concassage et des pesées pour voir le tableau de bord.</div>';
-            var pilotageTab = pilKpis + (pilAlerts || '') + byGradeTable;
+            // ── Onglet Pilotage : un mois minier à la fois ──
+            var pilotageTab = tab === 'pilotage' ? _cqPilotage(data, { esc: esc, fmt: fmt, kpi: kpi, tag: tag, siteName: siteName, site: site }) : '';
 
             // ── Barre d'onglets ──
             function tabBtn(id, label) { var on = tab === id; return '<button onclick="cqSetTab(\'' + id + '\')" style="padding:8px 16px;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;' + (on ? 'background:var(--ged-yellow);color:#1a1200' : 'background:rgba(255,255,255,0.06);color:#A7B6C9') + '">' + label + '</button>'; }
@@ -37558,6 +37618,7 @@
             var ALERT_LABELS = {
                 maintenance_overdue: 'Révision en retard',
                 stock_critical: 'Stock critique',
+                quarry_stock_low: 'Stock granulats bas',
                 contract_expired: 'Contrat expiré',
                 contract_expiring: 'Contrat expire bientôt',
                 invoice_overdue: 'Facture en souffrance',

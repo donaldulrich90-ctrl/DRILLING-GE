@@ -144,5 +144,38 @@ const D = '2026-12-28';
     // Facture supprimée → pesées de nouveau facturables
     raw.prepare('DELETE FROM invoices WHERE id = ?').run(F.id);
     assert.strictEqual((await call('post', '/api/quarry/invoice', { ...q0, apercu: true }, A)).body.total, 432706);
+
+    // ── Pilotage : coûts réservés aux rôles qui facturent, plafonds, alertes de stock ──
+    const cost = (d, o = A) => add('cout', { mois: '2026-12', poste: 'gasoil', montant: 750000, litres: 1000, ...d }, o);
+    assert.strictEqual((await cost({}, { role: 'superviseur' })).status, 403);
+    assert.strictEqual((await cost({ mois: '2026-13' })).status, 400);
+    assert.strictEqual((await cost({ poste: 'x' })).status, 400);
+    assert.strictEqual((await cost({ montant: 0 })).status, 400);
+    assert.strictEqual((await cost({ poste: 'autre' })).status, 400, 'autre : à préciser');
+    assert.strictEqual((await cost({}, { ...A, uid: 'cout-1' })).status, 200);
+    assert.strictEqual((await cost({}, { ...A, uid: 'cout-1' })).body.already, true);
+    assert.strictEqual((await cost({ poste: 'explosif' })).status, 200);
+    let c = (await call('get', '/api/quarry', null, A)).body;
+    assert.deepStrictEqual(c.couts.map((x) => x.litres), [0, 1000], 'litres réservés au gasoil');
+    const hid = (await call('get', '/api/quarry')).body;
+    assert.deepStrictEqual([hid.couts.length, hid.voitCouts, c.voitCouts], [0, false, true]);
+    assert.strictEqual((await call('delete', '/api/quarry/records/cout-1')).status, 403);
+    assert.strictEqual((await call('delete', '/api/quarry/records/cout-1', null, A)).status, 200);
+    const obj = (b, o = A) => call('put', '/api/quarry/objectifs', b, o);
+    assert.strictEqual((await obj({ siteId: 1, coutMaxT: 1 }, {})).status, 403);
+    assert.strictEqual((await obj({ siteId: 9, coutMaxT: 1 })).status, 400);
+    await obj({ siteId: 1, coutMaxT: 3000, gasoilMaxT: 1 }); await obj({ siteId: 1, coutMaxT: 3500, gasoilMaxT: 0 });
+    c = (await call('get', '/api/quarry', null, A)).body;
+    assert.deepStrictEqual(c.objectifs, [{ siteId: 1, coutMaxT: 3500, gasoilMaxT: 0 }]);
+    assert.strictEqual((await call('delete', '/api/quarry/records/objectif:1', null, A)).status, 403);
+    raw.exec(`CREATE TABLE maintenanceSchedules (id, enterpriseId, machineId, type, description, nextMaintenanceDate, priority, status); CREATE TABLE inventory (id, enterpriseId, name, category, quantity, minStock, unit);
+      CREATE TABLE contracts (id, enterpriseId, clientId, endDate, status); CREATE TABLE drills (id, enterpriseId, location, status); CREATE TABLE dailyDataRecords (machineId, date);`);
+    const { evaluateAlerts } = require('../services/alert-evaluator');
+    const low = async (eid = 4) => (await evaluateAlerts(db, eid)).items.filter((i) => i.type === 'quarry_stock_low');
+    assert.strictEqual((await low()).length, 0, 'sans seuil, pas d\'alerte');
+    await call('put', '/api/quarry/records/' + stk + '/seuil', { seuil: await qte() - 0.1 }); assert.strictEqual((await low()).length, 0);
+    await call('put', '/api/quarry/records/' + stk + '/seuil', { seuil: await qte() });
+    assert.strictEqual((await low())[0].details.quantity, await qte()); assert.strictEqual((await low(5)).length, 0);
+    raw.exec('DROP TABLE quarry_records'); assert.ok(await evaluateAlerts(db, 4), 'base sans carrière');
     console.log('✅ Carrière : OK');
 })().catch((e) => { console.error(e); process.exit(1); });
