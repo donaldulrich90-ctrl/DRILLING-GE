@@ -1,3 +1,5 @@
+const { available } = require('./quarry-stock');
+
 /**
  * Évaluation des alertes opérationnelles GEDRILLING.
  * Utilisé par GET /api/alerts et le générateur de rapport hebdomadaire.
@@ -11,7 +13,7 @@ function evaluateAlerts(db, enterpriseId) {
         const today = new Date().toISOString().slice(0, 10);
         const in30  = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
         const items = [];
-        let pending = 6;
+        let pending = 7;
         let failed  = null;
 
         function done(err) {
@@ -156,6 +158,30 @@ function evaluateAlerts(db, enterpriseId) {
                     });
                 });
                 done(err);
+            }
+        );
+
+        // 7. Carrière : stock de granulats au seuil fixé par l'utilisateur, ou en dessous
+        db.all(
+            `SELECT q.uid, q.kind, q.data, s.name AS siteName
+             FROM quarry_records q LEFT JOIN sites s ON s.id = q.siteId AND s.enterpriseId = q.enterpriseId
+             WHERE q.enterpriseId = ? AND q.deletedAt IS NULL AND q.kind IN ('stock','concassage','pesee','mouvement')`,
+            [enterpriseId],
+            (err, rows) => {
+                // Base sans module Carrière : les autres alertes restent affichées.
+                if (err) return done(/no such table/.test(err.message) ? null : err);
+                const list = (rows || []).map(r => { let d = {}; try { d = JSON.parse(r.data) || {}; } catch (e) {} return { ...r, data: d }; });
+                list.filter(r => r.kind === 'stock' && Number(r.data.seuil) > 0).forEach(r => {
+                    const q = available(list, r.uid), min = Number(r.data.seuil);
+                    if (q > min) return;
+                    const label = r.data.grade + (r.data.designation ? ' ' + r.data.designation : '') + (r.siteName ? ' (' + r.siteName + ')' : '');
+                    items.push({
+                        type: 'quarry_stock_low', severity: q <= 0 ? 'critical' : 'warning', entityLabel: label,
+                        message: `Stock granulats bas : ${label} — ${q} t, seuil ${min} t`,
+                        details: { stockId: r.uid, quantity: q, minStock: min }
+                    });
+                });
+                done();
             }
         );
     });

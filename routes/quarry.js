@@ -12,6 +12,8 @@
  * au premier accès, l'original reste intact. Les concassages et pesées repris ne
  * modifient pas le stock : l'ancien chiffre était déjà ajusté à la main.
  */
+const { effect, available } = require('../services/quarry-stock');
+
 module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
     const qAll = (sql, p) => new Promise((ok, f) => db.all(sql, p, (e, r) => e ? f(e) : ok(r || [])));
     const qOne = (sql, p) => new Promise((ok, f) => db.get(sql, p, (e, r) => e ? f(e) : ok(r || null)));
@@ -35,9 +37,11 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         )`, (e) => { if (e) console.error('Table quarry_records:', e.message); });
     });
 
-    const KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements' };
+    const KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements', cout: 'couts' };
     const MANAGE_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'platform_owner'];
     const INVOICE_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'administratif', 'platform_owner'];
+    const canCost = (req) => { const a = req.auth || {}; return !!(a.isSuperAdmin || a.isPlatformOwner || INVOICE_ROLES.includes(a.role || '')); };
+    const POSTES = ['explosif', 'gasoil', 'main_oeuvre', 'maintenance', 'autre'];
     const UID_RE = /^[A-Za-z0-9:._-]{1,80}$/;
 
     class Refus extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra || {}; } }
@@ -125,7 +129,7 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         }
         if (kind === 'stock') {
             const grade = txt(d.grade, 40); if (!grade) throw new Refus(400, 'Grade requis.');
-            return { grade, designation: txt(d.designation, 160), densite: num(d.densite), qteInitiale: num(d.qteInitiale), notes: txt(d.notes, 1000) };
+            return { grade, designation: txt(d.designation, 160), densite: num(d.densite), seuil: num(d.seuil), qteInitiale: num(d.qteInitiale), notes: txt(d.notes, 1000) };
         }
         if (kind === 'pesee') {
             const date = needDate(), brut = num(d.poidsBrut), tare = num(d.tare);
@@ -134,26 +138,22 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
             const grade = txt(d.grade, 40); if (!grade && !txt(d.stockId, 80)) throw new Refus(400, 'Choisissez le grade : la pesée modifie le stock.');
             return { date, heure: txt(d.heure, 5), type: d.type === 'entree' ? 'entree' : 'sortie', grade, stockId: txt(d.stockId, 80), poidsBrut: brut, tare, ...sale(d), notes: txt(d.notes, 1000) };
         }
+        if (kind === 'cout') {
+            const mois = txt(d.mois, 7), poste = txt(d.poste, 20), notes = txt(d.notes, 1000);
+            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) throw new Refus(400, 'Mois requis.');
+            if (!POSTES.includes(poste)) throw new Refus(400, 'Choisissez le type de dépense.');
+            if (num(d.montant) <= 0) throw new Refus(400, 'Montant requis (> 0).');
+            if (poste === 'autre' && !notes) throw new Refus(400, 'Précisez la dépense dans les notes.');
+            return { mois, poste, montant: num(d.montant), litres: poste === 'gasoil' ? num(d.litres) : 0, notes };
+        }
         const delta = parseFloat(d.delta);
         if (!Number.isFinite(delta) || delta === 0) throw new Refus(400, 'Quantité > 0 requise.');
         return { date: needDate(), stockId: txt(d.stockId, 80), delta, notes: txt(d.notes, 1000) };
     }
 
-    // Effet d'une saisie sur son stock (tonnes).
-    function effect(kind, d) {
-        if (!d.stockId) return 0;
-        if (kind === 'concassage') return Number(d.tonneProduite) || 0;
-        if (kind === 'pesee') return ((Number(d.poidsBrut) || 0) - (Number(d.tare) || 0)) * (d.type === 'entree' ? 1 : -1);
-        return kind === 'mouvement' ? Number(d.delta) || 0 : 0;
-    }
-
     async function load(eid) {
         const rows = await qAll('SELECT uid, kind, siteId, data, createdBy, createdAt FROM quarry_records WHERE enterpriseId = ? AND deletedAt IS NULL ORDER BY id', [eid]);
         return rows.map((r) => ({ ...r, data: parse(r.data) }));
-    }
-    function available(rows, stockUid) {
-        const s = rows.find((r) => r.kind === 'stock' && r.uid === stockUid);
-        return round(rows.reduce((t, r) => t + (r.data.stockId === stockUid ? effect(r.kind, r.data) : 0), s ? Number(s.data.qteInitiale) || 0 : 0));
     }
     const insert = (eid, siteId, uid, kind, data, by) => qRun(
         'INSERT OR IGNORE INTO quarry_records (enterpriseId, siteId, uid, kind, data, createdBy, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -181,24 +181,30 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         }
     }
 
-    app.get('/api/quarry', handle(async (eid) => {
+    app.get('/api/quarry', handle(async (eid, req) => {
         await locked(() => importLegacy(eid));
         const rows = await load(eid), inv = await invoiceNumbers(eid);
-        const out = { fronts: [], tirs: [], concassages: [], stocks: [], pesees: [], mouvements: [] };
+        const out = { fronts: [], tirs: [], concassages: [], stocks: [], pesees: [], mouvements: [], couts: [], objectifs: [] };
+        const costs = canCost(req);
         for (const r of rows) {
+            // Les coûts (dont la main-d'œuvre) ne sont envoyés qu'aux rôles qui facturent.
+            if ((r.kind === 'cout' || r.kind === 'objectif') && !costs) continue;
+            if (r.kind === 'objectif') { out.objectifs.push({ siteId: r.siteId, coutMaxT: r.data.coutMaxT, gasoilMaxT: r.data.gasoilMaxT }); continue; }
             const item = { ...r.data, id: r.uid, siteId: r.siteId, createdBy: r.createdBy, createdAt: r.createdAt };
             if (r.kind === 'stock') item.qteDisponible = available(rows, r.uid);
             if (r.kind === 'pesee') { item.facture = inv.get(String(item.invoiceId || '')) || ''; delete item.invoiceId; }
             const list = out[KINDS[r.kind]];
             if (r.kind === 'front' || r.kind === 'stock') list.push(item); else list.unshift(item);
         }
+        out.voitCouts = costs;
         return out;
     }));
 
     app.post('/api/quarry/records', handle(async (eid, req) => {
         const b = req.body || {}, kind = String(b.kind || ''), uid = String(b.uid || '');
         if (!KINDS[kind]) throw new Refus(400, 'Données invalides');
-        if (!UID_RE.test(uid) || /^(L-|auto:)/.test(uid)) throw new Refus(400, 'Identifiant invalide');
+        if (!UID_RE.test(uid) || /^(L-|auto:|objectif:)/.test(uid)) throw new Refus(400, 'Identifiant invalide');
+        if (kind === 'cout' && !canCost(req)) throw new Refus(403, 'Droits insuffisants');
         if (await qOne('SELECT id FROM quarry_records WHERE enterpriseId = ? AND uid = ?', [eid, uid])) return { ok: true, uid, already: true };
 
         let siteId = b.siteId ? parseInt(b.siteId, 10) : null;
@@ -269,6 +275,26 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         return { ok: true };
     }));
 
+    // Seuil d'alerte d'un stock (tonnes). 0 = pas d'alerte.
+    app.put('/api/quarry/records/:uid/seuil', handle(async (eid, req) => {
+        const s = (await load(eid)).find((x) => x.uid === req.params.uid && x.kind === 'stock');
+        if (!s) throw new Refus(404, 'Stock introuvable sur ce site.');
+        if (!isManager(req)) throw new Refus(403, 'Droits insuffisants');
+        await update(eid, s.uid, { ...s.data, seuil: num((req.body || {}).seuil) }, who(req));
+        return { ok: true };
+    }));
+
+    // Plafonds du site : coût par tonne (FCFA) et gasoil (L/t). 0 = pas d'alerte.
+    app.put('/api/quarry/objectifs', handle(async (eid, req) => {
+        if (!canCost(req)) throw new Refus(403, 'Droits insuffisants');
+        const b = req.body || {}, siteId = parseInt(b.siteId, 10) || null;
+        if (siteId ? !(await qOne('SELECT id FROM sites WHERE id = ? AND enterpriseId = ?', [siteId, eid])) : await qOne('SELECT id FROM sites WHERE enterpriseId = ? LIMIT 1', [eid])) throw new Refus(400, 'Site inconnu pour cette entreprise');
+        const uid = 'objectif:' + (siteId || 0), data = { coutMaxT: num(b.coutMaxT), gasoilMaxT: num(b.gasoilMaxT) };
+        await insert(eid, siteId, uid, 'objectif', data, who(req));
+        await update(eid, uid, data, who(req));
+        return { ok: true };
+    }));
+
     // Client, prix, unité, bon de livraison d'une pesée non facturée. Les poids ne changent pas.
     app.put('/api/quarry/records/:uid/vente', handle(async (eid, req) => {
         const rows = await load(eid), r = rows.find((x) => x.uid === req.params.uid && x.kind === 'pesee');
@@ -284,8 +310,8 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
 
     // Facture d'un client à partir de ses pesées. apercu=true : calcule sans rien enregistrer.
     app.post('/api/quarry/invoice', handle(async (eid, req) => {
-        const b = req.body || {}, auth = req.auth || {};
-        if (!(auth.isSuperAdmin || auth.isPlatformOwner || INVOICE_ROLES.includes(auth.role || ''))) throw new Refus(403, 'Droits insuffisants');
+        const b = req.body || {};
+        if (!canCost(req)) throw new Refus(403, 'Droits insuffisants');
         const day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null;
         const from = day(b.from), to = day(b.to);
         if (!from || !to || from > to) throw new Refus(400, 'Période invalide.');
@@ -345,7 +371,8 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
     app.delete('/api/quarry/records/:uid', handle(async (eid, req) => {
         const rows = await load(eid), r = rows.find((x) => x.uid === req.params.uid);
         if (!r) return { ok: true, already: true };
-        if (!isManager(req) && r.createdBy !== who(req)) throw new Refus(403, 'Seul l\'auteur de la saisie ou un responsable peut la supprimer.');
+        if (r.kind === 'objectif' || (r.kind === 'cout' && !canCost(req))) throw new Refus(403, 'Droits insuffisants');
+        if (r.kind !== 'cout' && !isManager(req) && r.createdBy !== who(req)) throw new Refus(403, 'Seul l\'auteur de la saisie ou un responsable peut la supprimer.');
         if (r.kind === 'pesee' && (await invoiceNumbers(eid)).has(String(r.data.invoiceId || ''))) throw new Refus(409, 'Cette pesée est facturée : supprimez d\'abord la facture.');
         const uids = [r.uid];
         if (r.kind === 'stock' && rows.some((x) => x.data.stockId === r.uid)) throw new Refus(409, 'Ce stock a des mouvements : il ne peut pas être supprimé.');
