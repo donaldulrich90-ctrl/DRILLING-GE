@@ -12,6 +12,10 @@ const db = {
 };
 raw.exec(`CREATE TABLE sites (id INTEGER PRIMARY KEY, name TEXT, enterpriseId INTEGER);
   CREATE TABLE module_state (id INTEGER PRIMARY KEY, enterpriseId INTEGER, moduleKey TEXT, data TEXT, updatedBy TEXT, UNIQUE(enterpriseId, moduleKey));
+  CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT, paymentTerms TEXT, enterpriseId INTEGER);
+  INSERT INTO clients VALUES (1,'BTP Sahel','',4),(2,'Autre client','',4),(9,'Étranger','',5);
+  CREATE TABLE invoices (id TEXT PRIMARY KEY, enterpriseId INTEGER, invoiceNumber TEXT, date TEXT, dueDate TEXT, clientId INTEGER, items TEXT, subtotal REAL, taxRate REAL, taxAmount REAL, total REAL, currency TEXT, status TEXT, notes TEXT, billingMonth TEXT, site TEXT, retenueSourceRate REAL, retenueSourceAmount REAL, paymentTerms TEXT, UNIQUE(enterpriseId, invoiceNumber));
+  INSERT INTO invoices (id, enterpriseId, invoiceNumber) VALUES ('INV-2026-0007',4,'INV-2026-0007'),('X',5,'INV-2026-0099');
   INSERT INTO sites VALUES (1,'Loumbila',4),(2,'Ziniaré',4),(9,'Autre',5);`);
 const old = { fronts: [{ id: 'FRT-001', name: 'Nord', status: 'EN COURS' }], tirs: [{ id: 'TIR-001', frontId: 'FRT-001', date: '2026-11-01', chargeKg: 500, volumeBCM: 1000 }],
     concassages: [{ id: 'CNC-001', date: '2026-11-02', tonneBrut: 100, tonneProduite: 80, grade: '0/4' }], stocks: [{ id: 'STK-001', grade: '0/4', designation: '', qteDisponible: 50 }],
@@ -96,5 +100,49 @@ const D = '2026-12-28';
     // Autre entreprise : ne voit et ne supprime rien
     assert.strictEqual((await call('get', '/api/quarry', null, { eid: 5 })).body.stocks.length, 0);
     await call('delete', '/api/quarry/records/pesee-x', null, { eid: 5 }); assert.strictEqual(await qte(), 30.2);
+
+    // ── Vente : tonne, m³, bons de livraison, facture ──
+    const bl = (await add('pesee', { date: '2026-12-10', type: 'sortie', poidsBrut: 40, tare: 10, grade: '10/20', clientId: 1, prixUnitaire: 6000 }, { force: true })).body.numBL;
+    assert.match(bl, /^BL-2026-\d{4}$/);
+    assert.strictEqual((await add('pesee', { date: '2026-12-10', type: 'sortie', poidsBrut: 40, tare: 10, grade: '10/20', numBL: bl.toLowerCase() })).status, 409);
+    assert.strictEqual((await add('pesee', { date: '2026-12-11', type: 'sortie', poidsBrut: 40, tare: 10, grade: '10/20', unite: 'm3' }, { force: true })).status, 400, 'm³ sans densité');
+    assert.strictEqual((await add('pesee', { date: D, poidsBrut: 5, grade: '10/20', clientId: 9 }, { force: true })).status, 400, 'client d\'une autre entreprise');
+    const s2 = (await call('get', '/api/quarry')).body.stocks.find((x) => x.grade === '10/20').id;
+    assert.strictEqual((await call('put', '/api/quarry/records/' + s2 + '/densite', { densite: 1.5 })).status, 200);
+    const m3 = await add('pesee', { date: '2026-12-11', type: 'sortie', poidsBrut: 40, tare: 10, stockId: s2, unite: 'm3', clientId: 1, prixUnitaire: 10000 }, { force: true, uid: 'pesee-m3' });
+    assert.strictEqual(m3.status, 200);
+    await call('put', '/api/quarry/records/' + s2 + '/densite', { densite: 1.7 });
+    const find = async (id) => (await call('get', '/api/quarry')).body.pesees.find((x) => x.id === id);
+    assert.strictEqual((await find('pesee-m3')).volumeM3, 20, 'densité figée à la pesée');
+    // Numéro jamais réutilisé après suppression
+    await add('pesee', { date: '2026-12-12', type: 'sortie', poidsBrut: 12, tare: 10, stockId: s2 }, { force: true, uid: 'pesee-del' });
+    const n1 = (await find('pesee-del')).numBL; await call('delete', '/api/quarry/records/pesee-del');
+    const n2 = (await add('pesee', { date: '2026-12-12', type: 'sortie', poidsBrut: 12, tare: 10, stockId: s2, clientId: 1 }, { force: true, uid: 'pesee-np' })).body.numBL;
+    assert.notStrictEqual(n1, n2);
+
+    const A = { role: 'administratif', user: 'compta' }, q0 = { clientId: 1, from: '2026-12-01', to: '2026-12-31', taxRate: 18, retenueSourceRate: 5 };
+    assert.strictEqual((await call('post', '/api/quarry/invoice', { ...q0, apercu: true }, { role: 'foreur' })).status, 403);
+    r = await call('post', '/api/quarry/invoice', { ...q0, apercu: true }, A);
+    assert.strictEqual(r.status, 400); assert.deepStrictEqual(r.body.sansPrix, [n2]);
+    assert.strictEqual((await call('put', '/api/quarry/records/pesee-np/vente', { clientId: 1, prixUnitaire: 6000, numBL: n2 }, A)).status, 200);
+    await add('pesee', { date: '2026-12-13', type: 'entree', poidsBrut: 11, tare: 10, stockId: s2, clientId: 1, prixUnitaire: 6000 });
+    const ap = (await call('post', '/api/quarry/invoice', { ...q0, apercu: true }, A)).body;
+    // 30 t + 2 t à 6000 = 192 000 ; 20 m³ à 10 000 = 200 000 ; retour 1 t = −6 000
+    assert.strictEqual(ap.subtotal, 386000); assert.strictEqual(ap.taxAmount, 69480); assert.strictEqual(ap.retenueSourceAmount, 22774); assert.strictEqual(ap.total, 432706);
+    assert.strictEqual(raw.prepare('SELECT COUNT(*) n FROM invoices').get().n, 2, 'aperçu sans effet');
+    const go = { ...q0, date: D, uids: ap.uids, total: ap.total };
+    // Nouvelle pesée après l'aperçu → refus ; puis deux clics simultanés → une seule facture
+    await add('pesee', { date: '2026-12-14', type: 'sortie', poidsBrut: 12, tare: 10, stockId: s2, clientId: 1, prixUnitaire: 6000 }, { force: true, uid: 'pesee-tard' });
+    assert.strictEqual((await call('post', '/api/quarry/invoice', go, A)).status, 409);
+    await call('delete', '/api/quarry/records/pesee-tard');
+    const inv = await Promise.all([call('post', '/api/quarry/invoice', go, A), call('post', '/api/quarry/invoice', go, A)]);
+    assert.deepStrictEqual(inv.map((x) => x.status).sort(), [200, 400]);
+    const F = inv.find((x) => x.status === 200).body.invoice; assert.strictEqual(F.invoiceNumber, 'INV-2026-0008');
+    assert.strictEqual((await find('pesee-m3')).facture, 'INV-2026-0008');
+    assert.strictEqual((await call('delete', '/api/quarry/records/pesee-m3')).status, 409);
+    assert.strictEqual((await call('put', '/api/quarry/records/pesee-m3/vente', { prixUnitaire: 1 })).status, 409);
+    // Facture supprimée → pesées de nouveau facturables
+    raw.prepare('DELETE FROM invoices WHERE id = ?').run(F.id);
+    assert.strictEqual((await call('post', '/api/quarry/invoice', { ...q0, apercu: true }, A)).body.total, 432706);
     console.log('✅ Carrière : OK');
 })().catch((e) => { console.error(e); process.exit(1); });

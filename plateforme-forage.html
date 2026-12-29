@@ -2062,6 +2062,12 @@
                 <h2 class="text-2xl font-extrabold tracking-tight" style="color:var(--ged-yellow)">⛰️ Carrière à ciel ouvert</h2>
                 <p class="text-slate-400 text-sm mt-1">Fronts &amp; gradins · tirs de mine · extraction</p>
             </div>
+            <style>
+                /* Lisible quel que soit le thème de couleur choisi */
+                #carriereContent .text-slate-300, #carriereContent .text-slate-400 { color: inherit !important; opacity: .85; }
+                #carriereContent button.bg-slate-600 { background: #334155 !important; color: #fff !important; }
+                #carriereContent button.bg-slate-600:hover { background: #475569 !important; }
+            </style>
             <div id="carriereContent"></div>
         </div>
 
@@ -10258,6 +10264,10 @@
             });
             return out;
         }
+        function _cqNet(p) { return Math.round(((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)) * 1000) / 1000; }
+        // Quantité dans l'unité de vente (t, ou m³ avec la densité figée à la pesée).
+        function _cqQty(p) { return p.unite === 'm3' ? parseFloat(p.volumeM3) || 0 : _cqNet(p); }
+        function _cqAmount(p) { return _cqQty(p) * (parseFloat(p.prixUnitaire) || 0); }
         function _cqEffect(kind, d) {
             if (!d.stockId) return 0;
             if (kind === 'concassage') return parseFloat(d.tonneProduite) || 0;
@@ -10339,7 +10349,7 @@
                 try { await apiRequest('/quarry/records', 'POST', body); }
                 catch (e) {
                     if (!(e.details && e.details.needConfirm)) throw e;
-                    if (!confirm(e.message + '\n\nEnregistrer quand même ? Le stock passera en négatif.')) return false;
+                    if (!confirm(e.message + '\n\n' + (e.details.question || 'Enregistrer quand même ?'))) return false;
                     body.force = true;
                     await apiRequest('/quarry/records', 'POST', body);
                 }
@@ -10409,7 +10419,7 @@
         // ── Stocks granulats ──
         window.cqAddStock = function () {
             if (!_cqVal('cqSGrade')) { alert('Grade requis.'); return; }
-            return _cqSave('stock', { grade: _cqVal('cqSGrade'), designation: _cqVal('cqSDesig'), qteInitiale: _cqNum('cqSQte'), notes: _cqVal('cqSNotes') });
+            return _cqSave('stock', { grade: _cqVal('cqSGrade'), designation: _cqVal('cqSDesig'), densite: _cqNum('cqSDens'), qteInitiale: _cqNum('cqSQte'), notes: _cqVal('cqSNotes') });
         };
         window.cqAjusterStock = async function (id, sens) {
             var s = getCQData().stocks.find(function (x) { return x.id === id; });
@@ -10440,7 +10450,128 @@
             if (brut <= 0) { alert('Poids brut requis (> 0).'); return; }
             if (tare < 0 || tare >= brut) { alert('La tare doit être ≥ 0 et inférieure au poids brut.'); return; }
             if (!pick.grade) { alert('Choisissez le grade : la pesée modifie le stock.'); return; }
-            return _cqSave('pesee', { date: _cqVal('cqPDate'), heure: _cqVal('cqPHeure'), type: _cqVal('cqPType') || 'sortie', grade: pick.grade, stockId: pick.stockId, client: _cqVal('cqPClient'), numBL: _cqVal('cqPBL'), poidsBrut: brut, tare: tare, prixUnitaire: _cqNum('cqPPrix'), notes: _cqVal('cqPNotes') });
+            return _cqSave('pesee', { date: _cqVal('cqPDate'), heure: _cqVal('cqPHeure'), type: _cqVal('cqPType') || 'sortie', grade: pick.grade, stockId: pick.stockId, poidsBrut: brut, tare: tare, clientId: parseInt(_cqVal('cqPClientId'), 10) || null, client: _cqVal('cqPClient'), numBL: _cqVal('cqPBL'), camion: _cqVal('cqPCamion'), chauffeur: _cqVal('cqPChauffeur'), unite: _cqVal('cqPUnite'), prixUnitaire: _cqNum('cqPPrix'), notes: _cqVal('cqPNotes') });
+        };
+        window.cqSetDensite = async function (id) {
+            try { await apiRequest('/quarry/records/' + encodeURIComponent(id) + '/densite', 'PUT', { densite: _cqNum('cqSDens_' + id) }); await cqSyncFromServer(); alert('Densité enregistrée.'); }
+            catch (e) { alert('Non enregistré : ' + (e.message || e)); }
+        };
+        function _cqClientOptions(sel) {
+            return '<option value="">—</option>' + (clients || []).slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); }).map(function (c) {
+                return '<option value="' + c.id + '"' + (String(c.id) === String(sel || '') ? ' selected' : '') + '>' + escapeHtml(c.name || '') + '</option>';
+            }).join('');
+        }
+
+        // ── Modifier la vente (client, prix, unité, BL) : les poids ne changent pas ──
+        window.cqEditVente = function (id) {
+            var p = getCQData().pesees.find(function (x) { return x.id === id; });
+            if (!p) return;
+            var v = function (x) { return escapeHtml(x == null ? '' : String(x)).replace(/"/g, '&quot;'); };
+            var F = 'class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm"';
+            var L = function (t, f) { return '<label class="block"><span class="block text-xs text-slate-400 mb-1">' + t + '</span>' + f + '</label>'; };
+            var m = document.createElement('div');
+            m.id = 'cqVenteModal'; m.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4';
+            m.innerHTML = '<div class="ged-modal-panel p-6 rounded-xl w-full max-w-xl max-h-[90vh] overflow-y-auto"><h3 class="text-lg font-bold mb-1">Modifier la vente</h3>' +
+                '<p class="text-xs text-slate-400 mb-4"><span>' + v(p.date) + '</span> · <span>' + v(p.grade) + '</span> · <span>' + _cqNet(p).toLocaleString('fr-FR') + ' t</span></p>' +
+                '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+                L('Client enregistré', '<select id="cqEClientId" ' + F + '>' + _cqClientOptions(p.clientId) + '</select>') +
+                L('Autre client (non enregistré)', '<input id="cqEClient" value="' + v(p.clientId ? '' : p.client) + '" ' + F + '>') +
+                L('Vendu', '<select id="cqEUnite" ' + F + '><option value="t">à la tonne</option><option value="m3"' + (p.unite === 'm3' ? ' selected' : '') + '>au m³</option></select>') +
+                L('Prix unitaire (FCFA)', '<input id="cqEPrix" type="number" min="0" step="any" value="' + (parseFloat(p.prixUnitaire) || '') + '" ' + F + '>') +
+                L('N° Bon de livraison', '<input id="cqEBL" value="' + v(p.numBL) + '" placeholder="Automatique" ' + F + '>') +
+                L('Camion', '<input id="cqECamion" value="' + v(p.camion) + '" ' + F + '>') +
+                L('Chauffeur', '<input id="cqEChauffeur" value="' + v(p.chauffeur) + '" ' + F + '>') +
+                '</div><div class="flex gap-3 mt-5"><button type="button" id="cqESave" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">Enregistrer</button><button type="button" id="cqEClose" class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded-lg">Annuler</button></div></div>';
+            document.body.appendChild(m);
+            document.getElementById('cqEClose').onclick = function () { m.remove(); };
+            document.getElementById('cqESave').onclick = async function () {
+                this.disabled = true;
+                try {
+                    await apiRequest('/quarry/records/' + encodeURIComponent(id) + '/vente', 'PUT', { clientId: parseInt(_cqVal('cqEClientId'), 10) || null, client: _cqVal('cqEClient'), unite: _cqVal('cqEUnite'), prixUnitaire: _cqNum('cqEPrix'), numBL: _cqVal('cqEBL'), camion: _cqVal('cqECamion'), chauffeur: _cqVal('cqEChauffeur') });
+                    m.remove(); await cqSyncFromServer();
+                } catch (e) { this.disabled = false; alert('Non enregistré : ' + (e.message || e)); }
+            };
+        };
+
+        // ── Bon de livraison ──
+        window.cqPrintBL = function (id) {
+            var p = getCQData().pesees.find(function (x) { return x.id === id; });
+            if (!p) return;
+            var w = window.open('', '_blank');
+            if (!w) { alert('Autorisez l\'ouverture de la fenêtre.'); return; }
+            var esc = escapeHtmlReportCell, ci = companyInfo || {};
+            var c = (clients || []).find(function (x) { return String(x.id) === String(p.clientId || ''); }) || { name: p.client };
+            var st = getCQData().stocks.find(function (s) { return s.id === p.stockId; }) || {};
+            var siteObj = (sites || []).find(function (s) { return s.id == p.siteId; }) || {};
+            var n = function (x) { return (parseFloat(x) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); };
+            var line = function (l, x) { return x ? '<div><b>' + l + '</b> <span>' + esc(x) + '</span></div>' : ''; };
+            var dt = String(p.date).split('-').reverse().join('/');
+            var one = function (copy) {
+                return '<section><header><div>' + (companyLogo ? '<img src="' + companyLogo + '" alt="">' : '') + '<h2>' + esc(ci.name || ci.legalName || '') + '</h2>' +
+                    line('Adresse :', [ci.address, ci.city].filter(Boolean).join(', ')) + line('Tél :', ci.phone) + line('IFU :', ci.ifu) + line('RCCM :', ci.rccm) + '</div>' +
+                    '<div class="r"><h1>BON DE LIVRAISON</h1><div class="no">' + (p.numBL ? esc(p.numBL) : '<span>N° attribué après envoi</span>') + '</div><div>' + esc(dt + (p.heure ? ' ' + p.heure : '')) + '</div><div class="copy">' + copy + '</div></div></header>' +
+                    '<div class="two"><div>' + line('Client :', c.name || '—') + line('Adresse :', [c.address, c.city].filter(Boolean).join(', ')) + line('Tél :', c.phone) + '</div>' +
+                    '<div>' + line('Site de chargement :', siteObj.name) + line('Camion :', p.camion || '—') + line('Chauffeur :', p.chauffeur || '—') + '</div></div>' +
+                    '<table><thead><tr><th>Produit</th><th>Poids brut (t)</th><th>Tare (t)</th><th>Poids net (t)</th>' + (p.unite === 'm3' ? '<th>Densité (t/m³)</th><th>Volume (m³)</th>' : '') + '</tr></thead><tbody><tr>' +
+                    '<td>' + esc(p.grade + (st.designation ? ' — ' + st.designation : '')) + '</td><td>' + n(p.poidsBrut) + '</td><td>' + n(p.tare) + '</td><td><b>' + n(_cqNet(p)) + '</b></td>' + (p.unite === 'm3' ? '<td>' + n(p.densite) + '</td><td><b>' + n(p.volumeM3) + '</b></td>' : '') + '</tr></tbody></table>' +
+                    (p.notes ? '<p>' + line('Notes :', p.notes) + '</p>' : '') +
+                    '<div class="sig"><div>Agent de pesée</div><div>Chauffeur</div><div>Reçu par le client</div></div></section>';
+            };
+            var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Bon de livraison ' + esc(p.numBL || '') + '</title><style>' +
+                '@page{size:A4;margin:10mm}*{box-sizing:border-box}body{font:13px Arial,sans-serif;color:#111;margin:0;padding:12px;max-width:800px;margin:auto}' +
+                'section{min-height:125mm;padding:4mm 0;display:flex;flex-direction:column}section+section{border-top:1px dashed #888}' +
+                'header{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #B45309;padding-bottom:8px}header img{max-height:50px;max-width:160px}h2{font-size:15px;margin:4px 0}h1{font-size:18px;margin:0}.r{text-align:right}.no{font-size:16px;font-weight:700;color:#B45309}.copy{font-size:11px;color:#555}' +
+                '.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:10px 0;line-height:1.6}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;text-align:right}th{background:#f3f4f6;font-size:12px}th:first-child,td:first-child{text-align:left}' +
+                '.sig{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:auto;padding-top:14px}.sig div{border-top:1px solid #444;padding:4px 0 38px;text-align:center;font-size:12px}' +
+                '.np{margin:0 0 10px}@media print{.np{display:none}body{padding:0;max-width:none}}</style></head><body><button class="np" onclick="window.print()">🖨 Imprimer</button>' +
+                one('Exemplaire client') + one('Exemplaire carrière') + '</body></html>';
+            w.document.write(geDocTr(html)); w.document.close();
+        };
+
+        // ── Facturer les pesées d'un client ──
+        var _cqInv = null;
+        function _cqInvoicePanel() {
+            if (['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'administratif', 'platform_owner'].indexOf((currentUser || {}).role) < 0) return '';
+            var F = 'class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"', ci = companyInfo || {};
+            var L = function (t, f) { return '<label class="block"><span class="block text-xs text-slate-500 mb-1">' + t + '</span>' + f + '</label>'; };
+            var today = getLocalDateStrCq();
+            return '<div class="ged-content-panel rounded-xl p-5 mb-5"><h3 class="font-bold text-sm mb-3" style="color:var(--ged-black)">🧾 Facturer les pesées d\'un client</h3>' +
+                '<div class="grid grid-cols-2 md:grid-cols-6 gap-3"><div class="col-span-2">' + L('Client', '<select id="cqIClient" ' + F + '>' + _cqClientOptions() + '</select>') + '</div>' +
+                L('Date de début', '<input id="cqIFrom" type="date" value="' + today.slice(0, 8) + '01" ' + F + '>') + L('Date de fin', '<input id="cqITo" type="date" value="' + today + '" ' + F + '>') +
+                L('TVA (%)', '<input id="cqITva" type="number" min="0" max="100" step="any" value="' + (ci.tvaRate != null ? ci.tvaRate : 18) + '" ' + F + '>') +
+                L('Retenue à la source (%)', '<input id="cqIRet" type="number" min="0" max="100" step="any" value="' + (ci.retenueSourceRate != null ? ci.retenueSourceRate : 0) + '" ' + F + '>') + '</div>' +
+                '<button onclick="cqInvoicePreview()" class="mt-3 bg-slate-600 hover:bg-slate-500 text-white px-4 py-2 rounded-lg font-semibold text-sm">Voir l\'aperçu</button><div id="cqIPreview" class="mt-3"></div></div>';
+        }
+        function _cqInvoiceReq() { return { clientId: _cqVal('cqIClient'), from: _cqVal('cqIFrom'), to: _cqVal('cqITo'), taxRate: _cqNum('cqITva'), retenueSourceRate: _cqNum('cqIRet'), siteId: currentSiteId || null }; }
+        window.cqInvoicePreview = async function () {
+            _cqInv = null;
+            if (!_cqVal('cqIClient')) { alert('Veuillez sélectionner un client'); return; }
+            var req = _cqInvoiceReq(), box = document.getElementById('cqIPreview'), esc = escapeHtml;
+            var row = function (l, v, b) { return '<tr' + (b ? ' class="font-bold"' : '') + '><td colspan="4" class="px-3 py-1 text-right">' + l + '</td><td class="px-3 py-1 text-right font-mono">' + formatCurrency(v, 'XOF') + '</td></tr>'; };
+            try {
+                var d = await apiRequest('/quarry/invoice', 'POST', Object.assign({ apercu: true }, req));
+                _cqInv = Object.assign(req, { uids: d.uids, total: d.total });
+                box.innerHTML = '<div style="overflow-x:auto"><table style="width:100%;font-size:13px"><thead><tr class="text-xs text-slate-500"><th class="px-3 py-1 text-left">Description</th><th class="px-3 py-1 text-right">Quantité</th><th class="px-3 py-1">Unité</th><th class="px-3 py-1 text-right">Prix unitaire</th><th class="px-3 py-1 text-right">Total</th></tr></thead><tbody>' +
+                    d.items.map(function (i) { return '<tr><td class="px-3 py-1">' + esc(i.description) + '</td><td class="px-3 py-1 text-right font-mono">' + i.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 3 }) + '</td><td class="px-3 py-1 text-center">' + i.unit + '</td><td class="px-3 py-1 text-right font-mono">' + formatCurrency(i.unitPrice, 'XOF') + '</td><td class="px-3 py-1 text-right font-mono">' + formatCurrency(i.total, 'XOF') + '</td></tr>'; }).join('') +
+                    row('Sous-total HT', d.subtotal) + row('TVA', d.taxAmount) + (d.retenueSourceAmount ? row('Retenue à la source', -d.retenueSourceAmount) : '') + row('NET À PAYER', d.total, true) + '</tbody></table></div>' +
+                    '<button onclick="cqInvoiceCreate()" class="mt-3 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold text-sm">Créer la facture</button>';
+            } catch (e) { box.innerHTML = '<p class="text-sm font-bold" style="color:#DC3545">' + esc(e.message || String(e)) + '</p>' + (e.details && e.details.sansPrix ? '<p class="text-xs text-slate-400 mt-1">' + esc(e.details.sansPrix.join(', ')) + '</p>' : ''); }
+        };
+        window.cqInvoiceCreate = async function () {
+            var q = _cqInv;
+            if (!q || _cq.busy) return;
+            var now = _cqInvoiceReq();
+            if (['clientId', 'from', 'to', 'taxRate', 'retenueSourceRate', 'siteId'].some(function (k) { return String(now[k]) !== String(q[k]); })) { alert('Les choix ont changé depuis l\'aperçu. Refaites l\'aperçu.'); return; }
+            _cq.busy = true;
+            try {
+                var d = await apiRequest('/quarry/invoice', 'POST', Object.assign({ date: getLocalDateStrCq() }, q));
+                _cqInv = null;
+                invoices.push(d.invoice);
+                await cqSyncFromServer();
+                var box = document.getElementById('cqIPreview');
+                if (box) box.innerHTML = '<p class="text-sm font-bold" style="color:#28A745"><span>Facture créée :</span> ' + escapeHtml(d.invoice.invoiceNumber) + '</p><button onclick="exportInvoicePDF(\'' + d.invoice.id + '\')" class="mt-2 bg-slate-600 hover:bg-slate-500 text-white px-4 py-2 rounded-lg font-semibold text-sm">🖨 Imprimer la facture</button>';
+            } catch (e) { alert('Non enregistré : ' + (e.message || e)); }
+            finally { _cq.busy = false; }
         };
         window.cqDeletePesee = function (id) { return _cqDelete(id, 'Supprimer cette pesée ? Le stock sera recalculé.'); };
 
@@ -10497,7 +10628,7 @@
                 var peseesSortie = data.pesees.filter(function (p) { return p.type === 'sortie'; });
                 var pesesEntree  = data.pesees.filter(function (p) { return p.type === 'entree'; });
                 var totLivre = peseesSortie.reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-                var totRecette = peseesSortie.reduce(function (s, p) { var pn = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0); return s + pn * (parseFloat(p.prixUnitaire) || 0); }, 0);
+                var totRecette = peseesSortie.reduce(function (s, p) { return s + _cqAmount(p); }, 0);
                 kpiRow = kpi('Pesées sortie', peseesSortie.length || '—', '#28A745') +
                     kpi('Tonnage livré', totLivre > 0 ? totLivre.toFixed(1) + ' t' : '—', '#F5B800') +
                     kpi('Recette FCFA', totRecette > 0 ? fmt(Math.round(totRecette)) + ' FCFA' : '—', '#28A745') +
@@ -10510,7 +10641,7 @@
                 var totProdPil = data.concassages.reduce(function (s, c) { return s + (parseFloat(c.tonneProduite) || 0); }, 0);
                 var rendPil = totBrutPil > 0 ? (totProdPil / totBrutPil * 100).toFixed(1) : null;
                 var totLivrePil = data.pesees.filter(function (p) { return p.type === 'sortie'; }).reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-                var totRecettePil = data.pesees.filter(function (p) { return p.type === 'sortie'; }).reduce(function (s, p) { var pn = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0); return s + pn * (parseFloat(p.prixUnitaire) || 0); }, 0);
+                var totRecettePil = data.pesees.filter(function (p) { return p.type === 'sortie'; }).reduce(function (s, p) { return s + _cqAmount(p); }, 0);
                 kpiRow = kpi('Facteur de poudre', fpoudre ? fpoudre + ' kg/m³' : '—', '') +
                     kpi('Rendement concassage', rendPil ? rendPil + ' %' : '—', rendPil >= 85 ? '#28A745' : rendPil >= 70 ? '#F5B800' : '#DC3545') +
                     kpi('Tonnage livré', totLivrePil > 0 ? totLivrePil.toFixed(1) + ' t' : '—', '#F5B800') +
@@ -10627,10 +10758,11 @@
             var sForm =
                 '<div class="ged-content-panel rounded-xl p-5 mb-5">' +
                 '<h3 class="font-bold text-sm mb-3" style="color:var(--ged-black)">📦 Ajouter un stock granulats</h3>' +
-                '<div class="grid grid-cols-2 md:grid-cols-4 gap-3">' +
+                '<div class="grid grid-cols-2 md:grid-cols-5 gap-3">' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Grade *</label><select id="cqSGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
                 ['', ...grades].map(function (g) { return '<option value="' + g + '">' + (g || '—') + '</option>'; }).join('') + '</select></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Désignation commerciale</label><input id="cqSDesig" placeholder="Ex. Gravier concassé 10/20" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Densité (t/m³)</label><input id="cqSDens" type="number" min="0" step="0.01" placeholder="Pour vendre au m³" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Stock initial (t)</label><input id="cqSQte" type="number" min="0" step="0.5" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Notes</label><input id="cqSNotes" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '</div><button onclick="cqAddStock()" class="mt-3 bg-amber-600 hover:bg-amber-700 px-4 py-2 rounded-lg font-semibold text-sm">Ajouter</button></div>';
@@ -10659,7 +10791,11 @@
                     '<input id="cqSAjust_' + s.id + '" type="number" min="0.5" step="0.5" placeholder="Qté (t)" class="w-24 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
                     '<button onclick="cqAjusterStock(\'' + s.id + '\', 1)" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1 rounded text-xs font-bold">+ Entrée</button>' +
                     '<button onclick="cqAjusterStock(\'' + s.id + '\', -1)" class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-1 rounded text-xs font-bold">− Sortie</button>' +
-                    '</div></div>';
+                    '</div>' +
+                    '<div class="flex gap-2 items-center mt-3 text-xs text-slate-400"><label for="cqSDens_' + s.id + '">Densité (t/m³)</label>' +
+                    '<input id="cqSDens_' + s.id + '" type="number" min="0" step="0.01" value="' + (parseFloat(s.densite) > 0 ? parseFloat(s.densite) : '') + '" class="w-20 bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-sm">' +
+                    '<button onclick="cqSetDensite(\'' + s.id + '\')" class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-1 rounded font-bold">Enregistrer</button></div>' +
+                    '</div>';
             }).join('');
             var stocksTab = sForm +
                 (data.stocks.length
@@ -10667,6 +10803,7 @@
                     : '<div class="ged-content-panel rounded-xl p-8 text-center"><p style="font-size:40px">📦</p><p class="font-bold mt-2" style="color:var(--ged-black)">Aucun stock enregistré</p><p class="text-sm text-slate-500 mt-1">Ajoutez vos grades de granulats ci-dessus.</p></div>');
 
             // ── Onglet Pesée / Bascule ──
+            var F = 'class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"';
             var pForm =
                 '<div class="ged-content-panel rounded-xl p-5 mb-4">' +
                 '<h3 class="font-bold text-sm mb-3" style="color:var(--ged-black)">⚖️ Enregistrer une pesée</h3>' +
@@ -10676,11 +10813,15 @@
                 '<div><label class="block text-xs text-slate-500 mb-1">Type</label><select id="cqPType" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"><option value="sortie">Sortie (vente)</option><option value="entree">Entrée (retour)</option></select></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Grade / stock *</label><select id="cqPGrade" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm">' +
                 stockOptions() + '</select></div>' +
-                '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Client</label><input id="cqPClient" placeholder="Nom du client / transporteur" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
-                '<div><label class="block text-xs text-slate-500 mb-1">N° Bon de livraison</label><input id="cqPBL" placeholder="Ex. BL-2026-001" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
+                '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Client enregistré</label><select id="cqPClientId" '+F+'>' + _cqClientOptions() + '</select></div>' +
+                '<div class="col-span-2"><label class="block text-xs text-slate-500 mb-1">Autre client (non enregistré)</label><input id="cqPClient" placeholder="Ne peut pas être facturé d\'ici" '+F+'></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Camion</label><input id="cqPCamion" placeholder="Immatriculation" '+F+'></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Chauffeur</label><input id="cqPChauffeur" '+F+'></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">N° Bon de livraison</label><input id="cqPBL" placeholder="Automatique" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Poids brut (t) *</label><input id="cqPBrut" type="number" min="0.1" step="0.01" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div><label class="block text-xs text-slate-500 mb-1">Tare (t)</label><input id="cqPTare" type="number" min="0" step="0.01" value="0" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
-                '<div><label class="block text-xs text-slate-500 mb-1">Prix unitaire (FCFA/t)</label><input id="cqPPrix" type="number" min="0" step="100" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Vendu</label><select id="cqPUnite" '+F+'><option value="t">à la tonne</option><option value="m3">au m³</option></select></div>' +
+                '<div><label class="block text-xs text-slate-500 mb-1">Prix unitaire (FCFA)</label><input id="cqPPrix" type="number" min="0" step="100" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '<div class="col-span-2 md:col-span-6"><label class="block text-xs text-slate-500 mb-1">Notes</label><input id="cqPNotes" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white text-sm"></div>' +
                 '</div>' +
                 '<div class="flex items-center gap-4 mt-3">' +
@@ -10689,7 +10830,7 @@
                 '</div></div>';
             var pRows = (data.pesees || []).slice(0, 50).map(function (p) {
                 var net = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0);
-                var montant = net * (parseFloat(p.prixUnitaire) || 0);
+                var montant = _cqAmount(p);
                 var typePill = p.type === 'sortie'
                     ? '<span style="background:rgba(220,53,69,.12);color:#DC3545;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700">Sortie</span>'
                     : '<span style="background:rgba(40,167,69,.12);color:#28A745;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700">Entrée</span>';
@@ -10702,16 +10843,18 @@
                     '<td class="px-3 py-2 text-right font-mono text-sm">' + (parseFloat(p.poidsBrut) || 0).toFixed(2) + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm text-slate-400">' + (parseFloat(p.tare) || 0).toFixed(2) + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm font-bold" style="color:#F5B800">' + net.toFixed(2) + '</td>' +
-                    '<td class="px-3 py-2 text-right font-mono text-sm">' + (parseFloat(p.prixUnitaire) > 0 ? fmt(Math.round(parseFloat(p.prixUnitaire))) : '—') + '</td>' +
+                    '<td class="px-3 py-2 text-right font-mono text-sm">' + (parseFloat(p.prixUnitaire) > 0 ? fmt(parseFloat(p.prixUnitaire)) + (p.unite === 'm3' ? '/m³' : '/t') : '—') + (p.unite === 'm3' ? '<div class="text-[11px] text-slate-500">' + fmt(_cqQty(p)) + ' m³</div>' : '') + '</td>' +
                     '<td class="px-3 py-2 text-right font-mono text-sm" style="color:#28A745">' + (montant > 0 ? fmt(Math.round(montant)) + ' FCFA' : '—') + '</td>' +
                     '<td class="px-3 py-2 text-slate-400 text-xs">' + esc(p.notes || '') + '</td>' +
-                    '<td class="px-3 py-2 text-right"><button onclick="cqDeletePesee(\'' + p.id + '\')" class="text-red-400 hover:text-red-300 text-xs">×</button></td>' +
+                    '<td class="px-3 py-2 text-xs whitespace-nowrap">' + (p.facture ? '<span style="color:#28A745;font-weight:700">' + esc(p.facture) + '</span>' : '—') + '</td>' +
+                    '<td class="px-3 py-2 text-right whitespace-nowrap">' + (p.type === 'sortie' ? '<button onclick="cqPrintBL(\'' + p.id + '\')" title="Imprimer le bon de livraison" class="text-slate-300 hover:text-white text-xs mr-3">🖨 BL</button>' : '') +
+                    (p.facture || p.pending ? '' : '<button onclick="cqEditVente(\'' + p.id + '\')" title="Modifier la vente" class="text-slate-300 hover:text-white text-xs mr-3">✏️</button><button onclick="cqDeletePesee(\'' + p.id + '\')" title="Supprimer" class="text-red-400 hover:text-red-300 text-xs">×</button>') + '</td>' +
                     '</tr>';
             }).join('');
             var pTable = data.pesees.length
-                ? '<div class="ged-content-panel rounded-xl overflow-hidden"><div class="px-5 py-3 border-b border-slate-700"><h3 class="font-bold text-sm" style="color:var(--ged-black)">Registre des pesées</h3></div><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="font-size:11px;text-transform:uppercase;color:#64748B;background:rgba(0,0,0,0.15)"><th class="px-3 py-2 text-left">Date / Heure</th><th class="px-3 py-2 text-center">Type</th><th class="px-3 py-2 text-center">Grade</th><th class="px-3 py-2 text-left">Client</th><th class="px-3 py-2 text-left">N° BL</th><th class="px-3 py-2 text-right">Brut (t)</th><th class="px-3 py-2 text-right">Tare (t)</th><th class="px-3 py-2 text-right">Net (t)</th><th class="px-3 py-2 text-right">Prix/t</th><th class="px-3 py-2 text-right">Montant</th><th class="px-3 py-2 text-left">Notes</th><th class="px-3 py-2"></th></tr></thead><tbody>' + pRows + '</tbody></table></div></div>'
+                ? '<div class="ged-content-panel rounded-xl overflow-hidden"><div class="px-5 py-3 border-b border-slate-700"><h3 class="font-bold text-sm" style="color:var(--ged-black)">Registre des pesées</h3></div><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr style="font-size:11px;text-transform:uppercase;color:#64748B;background:rgba(0,0,0,0.15)"><th class="px-3 py-2 text-left">Date / Heure</th><th class="px-3 py-2 text-center">Type</th><th class="px-3 py-2 text-center">Grade</th><th class="px-3 py-2 text-left">Client</th><th class="px-3 py-2 text-left">N° BL</th><th class="px-3 py-2 text-right">Brut (t)</th><th class="px-3 py-2 text-right">Tare (t)</th><th class="px-3 py-2 text-right">Net (t)</th><th class="px-3 py-2 text-right">Prix</th><th class="px-3 py-2 text-right">Montant</th><th class="px-3 py-2 text-left">Notes</th><th class="px-3 py-2 text-left">Facture</th><th class="px-3 py-2"></th></tr></thead><tbody>' + pRows + '</tbody></table></div></div>'
                 : '<div class="ged-content-panel rounded-xl p-8 text-center"><p style="font-size:40px">⚖️</p><p class="font-bold mt-2" style="color:var(--ged-black)">Aucune pesée enregistrée</p><p class="text-sm text-slate-500 mt-1">Enregistrez vos pesées ci-dessus.</p></div>';
-            var peseeTab = pForm + pTable;
+            var peseeTab = pForm + _cqInvoicePanel() + pTable;
 
             // ── Onglet Pilotage ──
             var totChargePilot = data.tirs.reduce(function (s, t) { return s + (parseFloat(t.chargeKg) || 0); }, 0);
@@ -10722,7 +10865,7 @@
             var rendPilot = totBrutPilot > 0 ? (totProdPilot / totBrutPilot * 100) : null;
             var sortiesPilot = data.pesees.filter(function (p) { return p.type === 'sortie'; });
             var totLivrePilot = sortiesPilot.reduce(function (s, p) { return s + ((parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0)); }, 0);
-            var totRecettePilot = sortiesPilot.reduce(function (s, p) { var pn = (parseFloat(p.poidsBrut) || 0) - (parseFloat(p.tare) || 0); return s + pn * (parseFloat(p.prixUnitaire) || 0); }, 0);
+            var totRecettePilot = sortiesPilot.reduce(function (s, p) { return s + _cqAmount(p); }, 0);
             var stocksZero = data.stocks.filter(function (s) { return (parseFloat(s.qteDisponible) || 0) <= 0; });
             var ecartProdVente = totProdPilot > 0 && totLivrePilot > 0 ? totProdPilot - totLivrePilot : null;
             var pilKpis =
@@ -17574,10 +17717,9 @@
                 return;
             }
 
-            var nextNumber = invoices.length + 1;
-            var invoiceNumber = 'INV-' + new Date().getFullYear() + '-' + String(nextNumber).padStart(4, '0');
+            var invoiceNumber = nextInvoiceNumber();
             var newInv = {
-                id: invoiceNumber,
+                id: newInvoiceId(invoiceNumber),
                 invoiceNumber: invoiceNumber,
                 date: document.getElementById('invoiceDate').value,
                 dueDate: document.getElementById('invoiceDueDate').value,
@@ -17607,6 +17749,21 @@
             alert('Facture créée avec succès!\n\nNuméro: ' + invoiceNumber + '\nTotal: ' + formatCurrency(total, client.currency));
         }
 
+
+        // Plus grand numéro de l'année + 1 : supprimer une facture ne fait jamais réutiliser un numéro existant.
+        function nextInvoiceNumber() {
+            var pre = 'INV-' + new Date().getFullYear() + '-', max = 0;
+            (invoices || []).forEach(function(i) {
+                var s = String(i.invoiceNumber || '');
+                var k = s.indexOf(pre) === 0 ? parseInt(s.slice(pre.length), 10) : 0;
+                if (k > max) max = k;
+            });
+            return pre + String(max + 1).padStart(4, '0');
+        }
+        // L'identifiant est commun à toutes les entreprises en base : il doit être unique, pas le numéro.
+        function newInvoiceId(num) {
+            return num + '-E' + ((window.API && window.API.getEnterpriseId && window.API.getEnterpriseId()) || 0) + '-' + Date.now().toString(36);
+        }
 
         function generateInvoiceFromClient(clientId) {
             if (clientId) {
@@ -17675,10 +17832,9 @@
             var total = totalTTC - retenueAmount;
             var invoiceDate = new Date().toISOString().split('T')[0];
             var dueDate = new Date(new Date().getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            var nextNumber = invoices.length + 1;
-            var invoiceNumber = 'INV-' + new Date().getFullYear() + '-' + String(nextNumber).padStart(4, '0');
+            var invoiceNumber = nextInvoiceNumber();
             invoices.push({
-                id: invoiceNumber,
+                id: newInvoiceId(invoiceNumber),
                 invoiceNumber: invoiceNumber,
                 date: invoiceDate,
                 dueDate: dueDate,
@@ -18552,7 +18708,11 @@
 
             var statusLabel = invoice.status === 'paid' ? 'PAYÉE' : invoice.status === 'partial' ? 'PARTIELLE' : invoice.status === 'pending' ? 'EN ATTENTE' : 'IMPAYÉE';
             var statusClass = invoice.status === 'paid' ? 'status-paid' : invoice.status === 'partial' ? 'status-partial' : invoice.status === 'pending' ? 'status-pending' : 'status-overdue';
-            var retenueRate = invoice.retenueSourceRate || 0;
+            // Factures antérieures : la retenue n'était pas enregistrée, mais le total en tient compte.
+            var retenueBase = (Number(invoice.subtotal) || 0) + (Number(invoice.taxAmount) || 0);
+            var retenueMontant = invoice.retenueSourceAmount != null ? Number(invoice.retenueSourceAmount) || 0 : Math.round((retenueBase - (Number(invoice.total) || 0)) * 100) / 100;
+            var retenueRate = invoice.retenueSourceRate != null ? Number(invoice.retenueSourceRate) || 0
+                : (retenueBase > 0 && retenueMontant > 0.01 ? Math.round(retenueMontant / retenueBase * 10000) / 100 : 0);
 
             var provSig = invoice.signProvider && typeof invoice.signProvider === 'object' ? Object.assign({}, invoice.signProvider) : {};
             if (!provSig.firstName && !provSig.lastName && !provSig.title) {
@@ -18769,7 +18929,7 @@
                 '<table class="invoice-totals"><tbody>' +
                 '<tr><td>Sous-total HT</td><td class="inv-tot-amt"><strong>' + esc(formatCurrency(invoice.subtotal, invoice.currency)) + '</strong></td></tr>' +
                 '<tr><td>TVA (' + esc(String(invoice.taxRate != null ? invoice.taxRate : 18)) + '%)</td><td class="inv-tot-amt">' + esc(formatCurrency(invoice.taxAmount || 0, invoice.currency)) + '</td></tr>' +
-                (retenueRate > 0 ? '<tr><td>Retenue à la source (' + esc(String(retenueRate)) + '%)</td><td class="inv-tot-amt">− ' + esc(formatCurrency(invoice.retenueSourceAmount || 0, invoice.currency)) + '</td></tr>' : '') +
+                (retenueRate > 0 ? '<tr><td>Retenue à la source (' + esc(String(retenueRate)) + '%)</td><td class="inv-tot-amt">− ' + esc(formatCurrency(retenueMontant, invoice.currency)) + '</td></tr>' : '') +
                 '<tr class="total-final"><td>NET À PAYER</td><td class="inv-tot-amt">' + esc(formatCurrency(invoice.total, invoice.currency)) + '</td></tr>' +
                 '</tbody></table>' +
                 '</div>' +
@@ -36104,7 +36264,8 @@
             if (!currentSiteId) return invoices || [];
             var siteContracts = getContractsForSite();
             var clientIds = new Set(siteContracts.map(function(c) { return String(c.clientId); }));
-            return (invoices || []).filter(function(inv) { return clientIds.has(String(inv.clientId)); });
+            var siteObj = (sites || []).find(function(s) { return s.id == currentSiteId; });
+            return (invoices || []).filter(function(inv) { return clientIds.has(String(inv.clientId)) || (siteObj && inv.site && inv.site === siteObj.name); });
         }
         
         function getMaintenanceForSite() {

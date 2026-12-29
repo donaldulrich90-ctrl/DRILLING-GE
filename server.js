@@ -2995,13 +2995,15 @@ app.post('/api/invoices', (req, res) => {
     const signCli = signatoriesToJsonCol(invoice, 'signClient');
     db.run(
         `INSERT INTO invoices (id, enterpriseId, invoiceNumber, date, dueDate, clientId, items, subtotal, taxRate,
-         taxAmount, total, currency, status, notes, billingMonth, signProviderJson, signClientJson, contractId, site)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         taxAmount, total, currency, status, notes, billingMonth, signProviderJson, signClientJson, contractId, site,
+         retenueSourceRate, retenueSourceAmount, paymentTerms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             invoice.id, entId, invoice.invoiceNumber, invoice.date, invoice.dueDate, invoice.clientId,
             JSON.stringify(invoice.items || []), invoice.subtotal, invoice.taxRate,
             invoice.taxAmount, invoice.total, invoice.currency, invoice.status, invoice.notes || '',
-            billingMonth, signProv, signCli, invoice.contractId || null, invoice.site || ''
+            billingMonth, signProv, signCli, invoice.contractId || null, invoice.site || '',
+            invoice.retenueSourceRate ?? null, invoice.retenueSourceAmount ?? null, invoice.paymentTerms ?? null
         ],
         function(err) {
             if (err) {
@@ -3032,13 +3034,16 @@ app.put('/api/invoices/:id', (req, res) => {
         const realId = row.id;
         const sql = `UPDATE invoices SET invoiceNumber = ?, date = ?, dueDate = ?, clientId = ?, items = ?,
          subtotal = ?, taxRate = ?, taxAmount = ?, total = ?, currency = ?, status = ?, notes = ?,
-         billingMonth = ?, signProviderJson = ?, signClientJson = ?, contractId = ?, site = ?
+         billingMonth = ?, signProviderJson = ?, signClientJson = ?, contractId = ?, site = ?,
+         retenueSourceRate = COALESCE(?, retenueSourceRate), retenueSourceAmount = COALESCE(?, retenueSourceAmount),
+         paymentTerms = COALESCE(?, paymentTerms)
          WHERE id = ?`;
         const vals = [
             invoice.invoiceNumber, invoice.date, invoice.dueDate, invoice.clientId,
             JSON.stringify(invoice.items || []), invoice.subtotal, invoice.taxRate,
             invoice.taxAmount, invoice.total, invoice.currency, invoice.status, invoice.notes || '',
-            billingMonthU, signProvU, signCliU, invoice.contractId || null, invoice.site || '', realId
+            billingMonthU, signProvU, signCliU, invoice.contractId || null, invoice.site || '',
+            invoice.retenueSourceRate ?? null, invoice.retenueSourceAmount ?? null, invoice.paymentTerms ?? null, realId
         ];
         db.run(sql, vals, function(err2) {
             if (err2) return res.status(500).json({ error: err2.message });

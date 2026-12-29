@@ -37,6 +37,7 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
 
     const KINDS = { front: 'fronts', tir: 'tirs', concassage: 'concassages', stock: 'stocks', pesee: 'pesees', mouvement: 'mouvements' };
     const MANAGE_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'platform_owner'];
+    const INVOICE_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'administratif', 'platform_owner'];
     const UID_RE = /^[A-Za-z0-9:._-]{1,80}$/;
 
     class Refus extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra || {}; } }
@@ -65,6 +66,44 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         };
     }
 
+    // Partie commerciale d'une pesée.
+    const sale = (d) => ({
+        clientId: parseInt(d.clientId, 10) || null, client: txt(d.client, 160), numBL: txt(d.numBL, 60),
+        camion: txt(d.camion, 40), chauffeur: txt(d.chauffeur, 120),
+        unite: d.unite === 'm3' ? 'm3' : 't', prixUnitaire: num(d.prixUnitaire)
+    });
+    const net = (d) => round((Number(d.poidsBrut) || 0) - (Number(d.tare) || 0));
+    // Quantité vendue, dans l'unité de vente. La densité est figée au moment de la pesée.
+    const quantity = (d) => d.unite === 'm3' ? Number(d.volumeM3) || 0 : net(d);
+
+    async function completeSale(eid, data, stock, uid) {
+        if (data.clientId) {
+            const c = await qOne('SELECT name FROM clients WHERE id = ? AND enterpriseId = ?', [data.clientId, eid]);
+            if (!c) throw new Refus(400, 'Client introuvable');
+            data.client = c.name;
+        }
+        delete data.densite; delete data.volumeM3;
+        if (data.unite === 'm3') {
+            const dens = stock ? Number(stock.densite) || 0 : 0;
+            if (dens <= 0) throw new Refus(400, 'Vente au m³ : renseignez d\'abord la densité de ce stock (onglet Stocks).');
+            data.densite = dens; data.volumeM3 = round(net(data) / dens);
+        }
+        // Bons de livraison : un numéro n'est jamais réutilisé, même après suppression.
+        const all = (await qAll("SELECT uid, data, deletedAt FROM quarry_records WHERE enterpriseId = ? AND kind = 'pesee'", [eid])).map((r) => ({ uid: r.uid, deleted: !!r.deletedAt, bl: String(parse(r.data).numBL || '') }));
+        if (data.numBL) {
+            if (all.some((x) => x.uid !== uid && !x.deleted && x.bl.toLowerCase() === data.numBL.toLowerCase())) throw new Refus(409, 'Ce numéro de bon de livraison existe déjà : ' + data.numBL);
+        } else if (data.type === 'sortie') {
+            const pre = 'BL-' + data.date.slice(0, 4) + '-';
+            const max = all.reduce((m, x) => { const k = x.bl.startsWith(pre) ? parseInt(x.bl.slice(pre.length), 10) : 0; return k > m ? k : m; }, 0);
+            data.numBL = pre + String(max + 1).padStart(4, '0');
+        }
+    }
+
+    // Facture d'une pesée. Si la facture a été supprimée, la pesée redevient facturable.
+    async function invoiceNumbers(eid) {
+        return new Map((await qAll('SELECT id, invoiceNumber FROM invoices WHERE enterpriseId = ?', [eid])).map((r) => [String(r.id), r.invoiceNumber]));
+    }
+
     // ── Contrôle et nettoyage d'une saisie ──
     function clean(kind, d) {
         const needDate = () => { const s = txt(d.date, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Refus(400, 'Date requise.'); return s; };
@@ -86,14 +125,14 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         }
         if (kind === 'stock') {
             const grade = txt(d.grade, 40); if (!grade) throw new Refus(400, 'Grade requis.');
-            return { grade, designation: txt(d.designation, 160), qteInitiale: num(d.qteInitiale), notes: txt(d.notes, 1000) };
+            return { grade, designation: txt(d.designation, 160), densite: num(d.densite), qteInitiale: num(d.qteInitiale), notes: txt(d.notes, 1000) };
         }
         if (kind === 'pesee') {
             const date = needDate(), brut = num(d.poidsBrut), tare = num(d.tare);
             if (brut <= 0) throw new Refus(400, 'Poids brut requis (> 0).');
             if (parseFloat(d.tare) < 0 || tare >= brut) throw new Refus(400, 'La tare doit être ≥ 0 et inférieure au poids brut.');
             const grade = txt(d.grade, 40); if (!grade && !txt(d.stockId, 80)) throw new Refus(400, 'Choisissez le grade : la pesée modifie le stock.');
-            return { date, heure: txt(d.heure, 5), type: d.type === 'entree' ? 'entree' : 'sortie', grade, stockId: txt(d.stockId, 80), client: txt(d.client, 160), numBL: txt(d.numBL, 60), poidsBrut: brut, tare, prixUnitaire: num(d.prixUnitaire), notes: txt(d.notes, 1000) };
+            return { date, heure: txt(d.heure, 5), type: d.type === 'entree' ? 'entree' : 'sortie', grade, stockId: txt(d.stockId, 80), poidsBrut: brut, tare, ...sale(d), notes: txt(d.notes, 1000) };
         }
         const delta = parseFloat(d.delta);
         if (!Number.isFinite(delta) || delta === 0) throw new Refus(400, 'Quantité > 0 requise.');
@@ -144,11 +183,12 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
 
     app.get('/api/quarry', handle(async (eid) => {
         await locked(() => importLegacy(eid));
-        const rows = await load(eid);
+        const rows = await load(eid), inv = await invoiceNumbers(eid);
         const out = { fronts: [], tirs: [], concassages: [], stocks: [], pesees: [], mouvements: [] };
         for (const r of rows) {
             const item = { ...r.data, id: r.uid, siteId: r.siteId, createdBy: r.createdBy, createdAt: r.createdAt };
             if (r.kind === 'stock') item.qteDisponible = available(rows, r.uid);
+            if (r.kind === 'pesee') { item.facture = inv.get(String(item.invoiceId || '')) || ''; delete item.invoiceId; }
             const list = out[KINDS[r.kind]];
             if (r.kind === 'front' || r.kind === 'stock') list.push(item); else list.unshift(item);
         }
@@ -190,13 +230,23 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
             }
             const delta = effect(kind, data), avail = newStock ? 0 : available(rows, data.stockId);
             if (delta < 0 && avail + delta < -0.0005 && !b.force) {
-                throw new Refus(409, 'Stock insuffisant : ' + avail + ' t disponibles, ' + round(-delta) + ' t demandées.', { needConfirm: true, available: avail });
+                throw new Refus(409, 'Stock insuffisant : ' + avail + ' t disponibles, ' + round(-delta) + ' t demandées.', { needConfirm: true, available: avail, question: 'Enregistrer quand même ? Le stock passera en négatif.' });
             }
         } else delete data.stockId;
 
+        if (kind === 'pesee') {
+            const s = newStock || rows.find((x) => x.uid === data.stockId);
+            // Saisie hors ligne avec un numéro déjà pris : on garde la pesée, un nouveau numéro est attribué.
+            try { await completeSale(eid, data, s && s.data, uid); }
+            catch (e) {
+                if (!(b.force && e.status === 409)) throw e;
+                data.notes = txt((data.notes ? data.notes + ' — ' : '') + 'BL saisi : ' + data.numBL, 1000); data.numBL = '';
+                await completeSale(eid, data, s && s.data, uid);
+            }
+        }
         if (newStock) await insert(eid, siteId, newStock.uid, 'stock', newStock.data, by);
         await insert(eid, siteId, uid, kind, data, by);
-        return { ok: true, uid };
+        return { ok: true, uid, numBL: data.numBL || undefined };
     }));
 
     app.put('/api/quarry/records/:uid/status', handle(async (eid, req) => {
@@ -207,11 +257,96 @@ module.exports = function registerQuarryRoutes(app, { db, getEnterpriseId }) {
         return { ok: true };
     }));
 
+    const update = (eid, uid, data, by) => qRun('UPDATE quarry_records SET data = ?, updatedBy = ?, updatedAt = CURRENT_TIMESTAMP WHERE enterpriseId = ? AND uid = ?', [JSON.stringify(data), by, eid, uid]);
+
+    // Densité (t/m³) : saisie par l'utilisateur, appliquée aux prochaines pesées seulement.
+    app.put('/api/quarry/records/:uid/densite', handle(async (eid, req) => {
+        const s = (await load(eid)).find((x) => x.uid === req.params.uid && x.kind === 'stock');
+        if (!s) throw new Refus(404, 'Stock introuvable sur ce site.');
+        const d = num((req.body || {}).densite);
+        if (d <= 0 || d > 10) throw new Refus(400, 'Densité invalide (t/m³).');
+        await update(eid, s.uid, { ...s.data, densite: d }, who(req));
+        return { ok: true };
+    }));
+
+    // Client, prix, unité, bon de livraison d'une pesée non facturée. Les poids ne changent pas.
+    app.put('/api/quarry/records/:uid/vente', handle(async (eid, req) => {
+        const rows = await load(eid), r = rows.find((x) => x.uid === req.params.uid && x.kind === 'pesee');
+        if (!r) throw new Refus(404, 'Pesée introuvable');
+        if (!isManager(req) && !INVOICE_ROLES.includes((req.auth || {}).role) && r.createdBy !== who(req)) throw new Refus(403, 'Droits insuffisants');
+        if ((await invoiceNumbers(eid)).has(String(r.data.invoiceId || ''))) throw new Refus(409, 'Cette pesée est facturée : supprimez d\'abord la facture.');
+        const data = { ...r.data, ...sale(req.body || {}) }; delete data.invoiceId;
+        const s = rows.find((x) => x.uid === data.stockId);
+        await completeSale(eid, data, s && s.data, r.uid);
+        await update(eid, r.uid, data, who(req));
+        return { ok: true, numBL: data.numBL };
+    }));
+
+    // Facture d'un client à partir de ses pesées. apercu=true : calcule sans rien enregistrer.
+    app.post('/api/quarry/invoice', handle(async (eid, req) => {
+        const b = req.body || {}, auth = req.auth || {};
+        if (!(auth.isSuperAdmin || auth.isPlatformOwner || INVOICE_ROLES.includes(auth.role || ''))) throw new Refus(403, 'Droits insuffisants');
+        const day = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null;
+        const from = day(b.from), to = day(b.to);
+        if (!from || !to || from > to) throw new Refus(400, 'Période invalide.');
+        const rate = (v) => { const n = parseFloat(v); if (!(n >= 0 && n <= 100)) throw new Refus(400, 'Pourcentage invalide.'); return n; };
+        const taxRate = rate(b.taxRate), retRate = rate(b.retenueSourceRate);
+        const client = await qOne('SELECT id, name, paymentTerms FROM clients WHERE id = ? AND enterpriseId = ?', [parseInt(b.clientId, 10) || 0, eid]);
+        if (!client) throw new Refus(400, 'Client introuvable');
+        const siteId = parseInt(b.siteId, 10) || null;
+        const site = siteId ? await qOne('SELECT name FROM sites WHERE id = ? AND enterpriseId = ?', [siteId, eid]) : null;
+        if (siteId && !site) throw new Refus(400, 'Site inconnu pour cette entreprise');
+
+        const known = await invoiceNumbers(eid);
+        const mine = (await load(eid)).filter((r) => r.kind === 'pesee' && r.data.clientId === client.id && (!siteId || r.siteId === siteId) &&
+            r.data.date >= from && r.data.date <= to && !known.has(String(r.data.invoiceId || '')));
+        if (!mine.length) throw new Refus(400, 'Aucune pesée à facturer pour ce client sur cette période.');
+        const noPrice = mine.filter((r) => !(r.data.prixUnitaire > 0));
+        if (noPrice.length) throw new Refus(400, noPrice.length + ' pesée(s) sans prix : complétez-les avant de facturer.', { sansPrix: noPrice.map((r) => r.data.numBL || r.data.date) });
+
+        // Une ligne par granulat, unité et prix ; les retours en déduction.
+        const groups = new Map();
+        for (const { data: d } of mine) {
+            const key = [d.type, d.grade, d.unite === 'm3' ? 'm3' : 't', d.prixUnitaire].join('|');
+            const g = groups.get(key) || { retour: d.type === 'entree', grade: d.grade, unit: d.unite === 'm3' ? 'm³' : 't', unitPrice: d.prixUnitaire, quantity: 0, n: 0 };
+            g.quantity += quantity(d) * (g.retour ? -1 : 1); g.n++; groups.set(key, g);
+        }
+        const money = (n) => Math.round(n * 100) / 100;
+        const items = [...groups.values()].sort((x, y) => (x.retour - y.retour) || String(x.grade).localeCompare(String(y.grade))).map((g) => {
+            const q = round(g.quantity);
+            return { description: g.retour ? 'Retour granulats ' + g.grade + ' — ' + g.n + ' pesée(s)' : 'Granulats ' + g.grade + ' — ' + g.n + ' livraison(s)', quantity: q, unit: g.unit, unitPrice: g.unitPrice, total: money(q * g.unitPrice) };
+        });
+        const subtotal = money(items.reduce((t, i) => t + i.total, 0));
+        if (subtotal <= 0) throw new Refus(400, 'Le montant à facturer est nul ou négatif (retours supérieurs aux ventes).');
+        const taxAmount = money(subtotal * taxRate / 100), ret = money((subtotal + taxAmount) * retRate / 100), total = money(subtotal + taxAmount - ret);
+        const uids = mine.map((r) => r.uid);
+        const out = { clientId: client.id, items, subtotal, taxRate, taxAmount, retenueSourceRate: retRate, retenueSourceAmount: ret, total, currency: 'XOF', status: 'pending', site: site ? site.name : '', billingMonth: to.slice(0, 7), paymentTerms: client.paymentTerms || 'Net 30 jours' };
+        if (b.apercu) return { ok: true, apercu: true, uids, ...out };
+
+        // L'aperçu validé doit correspondre exactement : une pesée ajoutée entre-temps ne passe pas inaperçue.
+        if (!Array.isArray(b.uids) || b.uids.slice().sort().join() !== uids.slice().sort().join() || Math.abs((Number(b.total) || 0) - total) > 0.005) throw new Refus(409, 'Les pesées ont changé depuis l\'aperçu. Refaites l\'aperçu.');
+        const date = day(b.date); if (!date) throw new Refus(400, 'Date requise.');
+        const pre = 'INV-' + date.slice(0, 4) + '-';
+        const max = [...known.values()].reduce((m, x) => { const k = String(x).startsWith(pre) ? parseInt(String(x).slice(pre.length), 10) : 0; return k > m ? k : m; }, 0);
+        const invoiceNumber = pre + String(max + 1).padStart(4, '0'), id = invoiceNumber + '-E' + eid + '-' + Date.now().toString(36);
+        const due = new Date(date + 'T00:00:00Z'); due.setUTCDate(due.getUTCDate() + 30);
+        const invoice = { id, invoiceNumber, date, dueDate: day(b.dueDate) || due.toISOString().slice(0, 10), ...out,
+            notes: 'Pesées du ' + from + ' au ' + to + ' : ' + mine.map((r) => r.data.numBL).filter(Boolean).sort().join(', ') };
+        // Pas de transaction : la connexion est partagée, un ROLLBACK annulerait les écritures des autres.
+        // Les pesées sont marquées d'abord ; tant que la facture n'existe pas, elles restent facturables.
+        for (const r of mine) await update(eid, r.uid, { ...r.data, invoiceId: id }, who(req));
+        await qRun(`INSERT INTO invoices (id, enterpriseId, invoiceNumber, date, dueDate, clientId, items, subtotal, taxRate, taxAmount, total, currency, status, notes, billingMonth, site, retenueSourceRate, retenueSourceAmount, paymentTerms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [id, eid, invoiceNumber, date, invoice.dueDate, client.id, JSON.stringify(items), subtotal, taxRate, taxAmount, total, 'XOF', 'pending', invoice.notes, invoice.billingMonth, invoice.site, retRate, ret, invoice.paymentTerms]);
+        return { ok: true, invoice };
+    }));
+
     // Suppression réversible en base (deletedAt) : la trace reste.
     app.delete('/api/quarry/records/:uid', handle(async (eid, req) => {
         const rows = await load(eid), r = rows.find((x) => x.uid === req.params.uid);
         if (!r) return { ok: true, already: true };
         if (!isManager(req) && r.createdBy !== who(req)) throw new Refus(403, 'Seul l\'auteur de la saisie ou un responsable peut la supprimer.');
+        if (r.kind === 'pesee' && (await invoiceNumbers(eid)).has(String(r.data.invoiceId || ''))) throw new Refus(409, 'Cette pesée est facturée : supprimez d\'abord la facture.');
         const uids = [r.uid];
         if (r.kind === 'stock' && rows.some((x) => x.data.stockId === r.uid)) throw new Refus(409, 'Ce stock a des mouvements : il ne peut pas être supprimé.');
         if (r.kind === 'front') rows.forEach((x) => { if (x.kind === 'tir' && x.data.frontId === r.uid) uids.push(x.uid); });
