@@ -4883,7 +4883,7 @@ window.FORAGE_PHRASES = [
     ["Mois comparables", "Comparable months", "可比月份", "तुलनीय माह"],
     ["Mois comparables : mois renseignés les deux années.", "Comparable months: months with data in both years.", "可比月份：两年均有数据的月份。", "तुलनीय माह: दोनों वर्षों में दर्ज माह।"],
     ["Heures des engins", "Equipment hours", "设备工时", "उपकरण घंटे"],
-    ["Totaux mensuels repris de fichier.", "Monthly totals taken from file.", "月度总量取自文件。", "फ़ाइल से लिए मासिक योग।"],,
+    ["Totaux mensuels repris de fichier.", "Monthly totals taken from file.", "月度总量取自文件。", "फ़ाइल से लिए मासिक योग।"],
     ["Production par entreprise", "Production by company", "各企业产量", "कंपनी अनुसार उत्पादन"],
     ["Foreuse non rattachée", "Unassigned drill", "未归属钻机", "असंबद्ध ड्रिल"],
     ["Selon le rattachement actuel des foreuses aux sous-traitants.", "Based on the current assignment of drills to subcontractors.", "按钻机当前所属分包商计算。", "उप-ठेकेदारों से ड्रिल के वर्तमान संबंध के अनुसार।"]
