@@ -123,5 +123,69 @@
         return out;
     }
 
-    return { parse: parse, mergeYear: mergeYear, norm: norm, duration: duration, ymOf: ymOf, MOIS: MOIS };
+    /* Targets : une ligne d'en-tête avec des mois (dates Excel, « janv-26 », « Jan 2026 »), un target par ligne en dessous. */
+    var MOIS3 = ['JAN', 'FEV|FEB', 'MAR', 'AVR|APR', 'MAI|MAY', 'JUIN|JUN', 'JUIL|JUL', 'AOU|AUG', 'SEP', 'OCT', 'NOV', 'DEC'].map(function (x) { return new RegExp('^(' + x + ')'); });
+    function monthCell(v) {
+        if (typeof v === 'number') {
+            if (v % 1 || v < 36526 || v > 73050) return null;
+            var d = new Date(Math.round((v - 25569) * 86400000)); return { m: d.getUTCMonth(), y: d.getUTCFullYear() };
+        }
+        var t = /^([A-Z]{3,9})\.?[\s\-\/']*(\d{4}|\d{2})?$/.exec(up(v)); if (!t) return null;
+        var i = MOIS3.findIndex(function (r) { return r.test(t[1]); }); if (i < 0) return null;
+        return { m: i, y: t[2] ? (t[2].length === 2 ? 2000 : 0) + parseInt(t[2], 10) : null };
+    }
+    // Type proposé d'après l'intitulé ; l'utilisateur le voit et peut le changer.
+    function targetField(label) {
+        var u = up(label), day = /DAY|JOUR|DAILY|\/ ?J\b/.test(u);
+        if (/\bUOA\b|USE OF|UTILI[SZ]/.test(u)) return 'uoaPct';
+        if (/AVAIL|DISPO/.test(u)) return 'availPct';
+        if (/METER|METRE|METRAGE/.test(u)) return day ? 'metersDay' : 'metersMonth';
+        if (/HOUR|HEURE/.test(u)) return day ? 'workingHours' : '';
+        if (/\bRIGS?\b|FOREUSE/.test(u)) return 'rigs';
+        return '';
+    }
+    function parseTargets(sheets) {
+        var out = [];
+        (sheets || []).forEach(function (sh) {
+            var rows = sh.rows || [];
+            rows.forEach(function (row, r) {
+                var cols = [];
+                (row || []).forEach(function (c, i) { var m = monthCell(c); if (m) cols.push({ c: i, m: m.m, y: m.y }); });
+                // Au moins trois mois qui se suivent : une ligne de valeurs ne peut pas passer pour un en-tête.
+                if (cols.length < 3 || cols.some(function (x, i) { return i && (x.m !== (cols[i - 1].m + 1) % 12 || x.c <= cols[i - 1].c); })) return;
+                var year = null, i, m;
+                for (i = r; i >= Math.max(0, r - 5) && !year; i--) (rows[i] || []).forEach(function (c) { if (!year && typeof c === 'string' && (m = /20\d{2}/.exec(c))) year = parseInt(m[0], 10); });
+                var first = cols[0].c, last = cols[cols.length - 1].c, y = cols[0].y;
+                cols.forEach(function (x, k) { if (x.y == null && k) x.next = x.m < cols[0].m ? 1 : 0; });
+                for (i = r + 1; i < rows.length; i++) {
+                    var line = rows[i] || [], left = [], values = {}, n = 0, sum = 0, bad = [];
+                    for (var c = 0; c < first; c++) if (typeof line[c] === 'string' && line[c].trim()) left.push(line[c].trim());
+                    cols.forEach(function (x) {
+                        var raw = line[x.c]; if (raw == null || String(raw).trim() === '') return;
+                        var v = number(raw); if (v == null || v < 0) { bad.push(String(raw)); return; }
+                        values[(x.y != null ? x.y : '#' + (x.next || 0)) + '-' + String(x.m + 1).padStart(2, '0')] = v; n++; sum += v;
+                    });
+                    if (!n && !left.length) break;
+                    if (!n) continue;
+                    var total = null;
+                    [first - 1, last + 1].forEach(function (k) { if (total == null && /FY|TOTAL|20\d{2}|ANNE|YEAR/.test(up(row[k])) && typeof line[k] === 'number') total = line[k]; });
+                    var label = left.join(' · ');
+                    out.push({ label: label, field: targetField(label), values: values, sum: sum, total: total, bad: bad, year: y != null ? y : year, needsYear: y == null });
+                }
+            });
+        });
+        var used = {}; out.forEach(function (l) { var k = l.field + '|' + l.year; if (l.field && used[k]) l.field = ''; used[k] = 1; });
+        return out;
+    }
+    // Valeurs d'une ligne par mois « AAAA-MM », arrondies au centième (pourcentages : 0,8 → 80).
+    function targetValues(l) {
+        var o = {}, pct = l.field === 'availPct' || l.field === 'uoaPct';
+        Object.keys(l.values).forEach(function (k) {
+            var ym = k[0] === '#' ? (l.year ? (l.year + parseInt(k[1], 10)) + k.slice(2) : null) : k, v = l.values[k];
+            if (ym) o[ym] = l.field === 'rigs' ? Math.round(v) : Math.round((pct && v <= 1.5 ? v * 100 : v) * 100) / 100;
+        });
+        return o;
+    }
+
+    return { parseTargets: parseTargets, targetValues: targetValues, parse: parse, mergeYear: mergeYear, norm: norm, duration: duration, ymOf: ymOf, MOIS: MOIS };
 });

@@ -34,6 +34,18 @@ y = G.mergeYear([H('2026-10', 'DR1', 90, { priority: 1 })], 2026, daily, (n) => 
 assert.strictEqual(y.total, 590, 'octobre : fichier choisi'); assert.deepStrictEqual(y.repris, ['2026-10']);
 assert.strictEqual(G.mergeYear([H('2026-10', 'X', 9, { siteId: 2 })], 2026, daily).total, 579, 'autre site : les deux comptent');
 
+// ── Targets ──
+const tl = G.parseTargets([{ name: 'T', rows: [
+    [N, 'Production', 'Unit', 'FY2026', 46023, 46054, 46082],
+    [N, 'Total drilling meters', 'meters', 60, 10.004, 20, 30],
+    [N, 'Drill availability', '%', N, 0.8, 0.85, 'x'],
+    [N, 'Meters per day', 'm', N, 1, 2, 3]
+] }, { name: 'U', rows: [['Budget 2027'], ['', 'janv.', 'févr.', 'mars'], ['Métrage', 40001, 40002, 40003]] }]);
+assert.deepStrictEqual(tl.map((l) => [l.field, l.year]), [['metersMonth', 2026], ['availPct', 2026], ['metersDay', 2026], ['metersMonth', 2027]]);
+assert.deepStrictEqual(G.targetValues(tl[0]), { '2026-01': 10, '2026-02': 20, '2026-03': 30 }); assert.strictEqual(tl[0].total, 60);
+assert.deepStrictEqual(G.targetValues(tl[1]), { '2026-01': 80, '2026-02': 85 }); assert.deepStrictEqual(tl[1].bad, ['x']);
+assert.deepStrictEqual(G.targetValues(tl[3]), { '2027-01': 40001, '2027-02': 40002, '2027-03': 40003 });
+
 // ── Serveur ──
 const { DatabaseSync } = require('node:sqlite');
 const raw = new DatabaseSync(':memory:');

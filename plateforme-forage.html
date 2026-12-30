@@ -33981,7 +33981,91 @@
             } catch (e) {}
             return new Date().toISOString().slice(0, 7);
         }
+        // Enregistre les mois donnés (et seulement eux) ; le serveur renvoie l'ensemble à jour.
+        async function mtPersist(targets, remove) {
+            if (useAPI && window.API && window.API.getAuthToken && window.API.getAuthToken()) {
+                var r = await apiRequest('/company/targets', 'PUT', { targets: targets || {}, remove: remove || [] });
+                if (!r || !r.monthlyTargets) throw new Error('hors ligne, réessayez une fois connecté');
+                companyInfo.monthlyTargets = r.monthlyTargets;
+                return;
+            }
+            var all = companyInfo.monthlyTargets || (companyInfo.monthlyTargets = {});
+            Object.keys(targets || {}).forEach(function (k) { all[k] = Object.assign({}, all[k], targets[k]); });
+            (remove || []).forEach(function (k) { delete all[k]; });
+            if (typeof saveData === 'function') saveData();
+        }
+        // ── Import des targets depuis Excel ──
+        var _mti = null;
+        var MT_FIELDS = { metersMonth: 'Métrage / mois (m)', metersDay: 'Métrage / jour (m)', rigs: 'Foreuses planifiées', availPct: 'Target disponibilité (%)', uoaPct: 'Target UoA (%)', workingHours: 'Target heures travaillées / jour' };
+        window.mtReadFile = async function (input) {
+            var f = input.files && input.files[0]; if (!f) return;
+            try {
+                await loadVendorScript('vendor/xlsx.full.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+                var wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: 'array', cellDates: false });
+                var lines = GeHistory.parseTargets(wb.SheetNames.map(function (n) { return { name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }; }));
+                if (!lines.length) { _mti = null; alert('Aucun target reconnu. Il faut une ligne avec les mois, et les targets en dessous.'); }
+                else _mti = { file: f.name, lines: lines, use: {} };
+            } catch (e) { _mti = null; alert('Lecture du fichier impossible : ' + (e.message || e)); }
+            input.value = ''; mtRenderImport();
+        };
+        window.mtiSet = function (i, what, v) {
+            if (!_mti || !_mti.lines[i]) return;
+            if (what === 'year') _mti.lines[i].year = parseInt(v, 10) || null;
+            else { if (v) _mti.lines.forEach(function (l) { if (l.field === v) l.field = ''; }); _mti.lines[i].field = v; }
+            mtRenderImport();
+        };
+        window.mtiUse = function (key, v) { if (_mti) { _mti.use[key] = v === '1'; mtRenderImport(); } };
+        window.mtiAll = function (v) { _mtiRows().forEach(function (r) { if (r.diff) _mti.use[r.key] = v; }); mtRenderImport(); };
+        // Une ligne par mois et par target. Un target déjà saisi et différent est gardé, sauf choix contraire.
+        function _mtiRows() {
+            var out = [], all = companyInfo.monthlyTargets || {};
+            (_mti ? _mti.lines : []).forEach(function (l) {
+                if (!l.field) return;
+                var v = GeHistory.targetValues(l);
+                Object.keys(v).sort().forEach(function (ym) {
+                    var cur = all[ym] && all[ym][l.field] != null && all[ym][l.field] !== '' ? Number(all[ym][l.field]) : null, key = ym + '|' + l.field, diff = cur != null && Math.abs(cur - v[ym]) > 0.005;
+                    out.push({ ym: ym, field: l.field, key: key, cur: cur, val: v[ym], diff: diff, take: !diff || _mti.use[key] === true });
+                });
+            });
+            return out;
+        }
+        function mtRenderImport() {
+            var host = document.getElementById('mtImport'); if (!host) return;
+            if (!_mti) { host.innerHTML = ''; return; }
+            var esc = escapeHtml, n = function (v) { return v == null ? '—' : Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 }); }, S = 'class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-white text-xs"';
+            var warn = function (t) { return '<div style="background:#F5B80018;border:1px solid #F5B80066;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:12px">' + t + '</div>'; };
+            var rows = _mtiRows(), diffs = rows.filter(function (r) { return r.diff; }), fields = Object.keys(MT_FIELDS).filter(function (f) { return rows.some(function (r) { return r.field === f; }); });
+            var html = '<div style="border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:14px"><h4 class="text-sm font-semibold mb-2">📄 ' + esc(_mti.file) + '</h4>';
+            _mti.lines.forEach(function (l, i) {
+                html += '<div class="flex flex-wrap items-center gap-2 mb-2 text-xs"><b>' + esc(l.label || '—') + '</b><select onchange="mtiSet(' + i + ',\'field\',this.value)" ' + S + '><option value="">Ne pas importer</option>' + Object.keys(MT_FIELDS).map(function (f) { return '<option value="' + f + '"' + (l.field === f ? ' selected' : '') + '>' + MT_FIELDS[f] + '</option>'; }).join('') + '</select>' +
+                    (l.needsYear ? '<input type="number" min="2000" max="2100" value="' + (l.year || '') + '" onchange="mtiSet(' + i + ',\'year\',this.value)" style="width:80px" ' + S + '>' : '') + '</div>';
+                if (l.field && l.needsYear && !l.year) html += warn('Indiquez l\'année de ce tableau.');
+                if (l.bad.length) html += warn('⚠️ <span>valeur illisible, ignorée</span> : ' + esc(l.bad.join(', ')));
+                if (l.field && /^meters/.test(l.field) && l.total != null && Math.abs(l.total - l.sum) > 0.5) html += warn('⚠️ <span>Total général du fichier</span> : ' + n(l.total) + ' · <span>somme des mois</span> : ' + n(l.sum));
+            });
+            if (diffs.length) html += warn('<span>' + diffs.length + ' target(s) déjà enregistré(s) avec une autre valeur. Ils sont gardés, sauf si vous choisissez le fichier.</span><br><button type="button" onclick="mtiAll(true)" style="text-decoration:underline;margin-right:14px">Prendre le fichier partout</button><button type="button" onclick="mtiAll(false)" style="text-decoration:underline">Garder mes targets</button>');
+            fields.forEach(function (f) {
+                var fr = rows.filter(function (r) { return r.field === f; });
+                html += '<table class="w-full text-xs" style="margin-top:8px"><thead><tr style="opacity:.75"><th class="py-1 text-left">' + MT_FIELDS[f] + '</th><th class="text-right">Actuel</th><th class="text-right">Fichier</th><th class="text-right">À enregistrer</th></tr></thead><tbody>' + fr.map(function (r) {
+                    return '<tr style="border-top:1px solid rgba(148,163,184,.2)"><td class="py-1">' + PH_MOIS[+r.ym.slice(5) - 1] + ' ' + r.ym.slice(0, 4) + '</td><td class="text-right font-mono">' + n(r.cur) + '</td><td class="text-right font-mono">' + n(r.val) + '</td><td class="text-right">' +
+                        (r.diff ? '<select onchange="mtiUse(\'' + r.key + '\',this.value)" ' + S + '><option value="0">Actuel</option><option value="1"' + (r.take ? ' selected' : '') + '>Fichier</option></select>' : '<span class="font-mono">' + n(r.val) + '</span>') + '</td></tr>';
+                }).join('') + (f === 'metersMonth' ? '<tr style="border-top:2px solid rgba(148,163,184,.5);font-weight:700"><td class="py-1">Total</td><td></td><td class="text-right font-mono">' + n(fr.reduce(function (t, r) { return t + r.val; }, 0)) + '</td><td class="text-right font-mono">' + n(fr.reduce(function (t, r) { return t + (r.take ? r.val : r.cur); }, 0)) + '</td></tr>' : '') + '</tbody></table>';
+            });
+            html += '<div class="flex gap-2 mt-3"><button type="button" onclick="mtSaveImport()"' + (rows.some(function (r) { return r.take; }) ? '' : ' disabled style="opacity:.5"') + ' class="flex-1 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-semibold">💾 Enregistrer les targets importés</button><button type="button" onclick="_mti=null;mtRenderImport()" class="px-4 py-2 rounded-lg" style="border:1px solid rgba(148,163,184,.5)">Annuler</button></div></div>';
+            host.innerHTML = html;
+        }
+        window.mtSaveImport = async function () {
+            if (!_mti || _mti.busy) return;
+            var set = {}; _mtiRows().forEach(function (r) { if (r.take) (set[r.ym] = set[r.ym] || {})[r.field] = r.val; });
+            _mti.busy = true;
+            try {
+                await mtPersist(set); _mti = null; mtLoadMonth(); mtRenderList();
+                alert('Targets enregistrés pour ' + Object.keys(set).length + ' mois.');
+            } catch (e) { if (_mti) _mti.busy = false; alert('Non enregistré : ' + (e.message || e)); }
+            mtRenderImport();
+        };
         function openMonthlyTargetsModal() {
+            _mti = null;
             if (!companyInfo.monthlyTargets) companyInfo.monthlyTargets = {};
             var cur = _mtCurrentMonthKey();
             var ex = document.getElementById('monthlyTargetsModal'); if (ex) ex.remove();
@@ -34002,6 +34086,8 @@
                 '<div><label class="block text-xs font-bold mb-1">Target heures travaillées / jour</label><input type="number" id="mtHours" min="0" max="24" step="0.01" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white text-sm" placeholder="ex. 15.36"></div>' +
                 '</div>' +
                 '<div class="flex gap-2 mt-4"><button type="button" onclick="saveMonthlyTarget()" class="flex-1 bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold">💾 Enregistrer les targets du mois</button></div>' +
+                '<label class="inline-block mt-4 mb-3 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold text-sm cursor-pointer">📄 Importer les targets depuis Excel<input type="file" id="mtFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="mtReadFile(this)"></label>' +
+                '<div id="mtImport"></div>' +
                 '<div id="mtSavedList" class="mt-4"></div>' +
                 '</div>';
             document.body.appendChild(modal);
@@ -34027,23 +34113,22 @@
                 } catch (e) { hint.textContent = ''; }
             } else if (hint) { hint.textContent = ''; }
         }
-        function saveMonthlyTarget() {
+        async function saveMonthlyTarget() {
             if (!companyInfo.monthlyTargets) companyInfo.monthlyTargets = {};
             var ym = (document.getElementById('mtMonth') || {}).value || '';
             if (!ym) { alert('Choisissez un mois.'); return; }
             var num = function(id) { var v = parseFloat((document.getElementById(id) || {}).value); return isFinite(v) ? v : null; };
-            companyInfo.monthlyTargets[ym] = {
+            var one = {}; one[ym] = {
                 rigs: num('mtRigs'), metersDay: num('mtMetersDay'), metersMonth: num('mtMetersMonth'),
                 availPct: num('mtAvail'), uoaPct: num('mtUoa'), workingHours: num('mtHours')
             };
-            if (typeof saveData === 'function') saveData();
+            try { await mtPersist(one); } catch (e) { alert('Non enregistré : ' + (e.message || e)); return; }
             mtRenderList();
             if (typeof showGedToast === 'function') showGedToast('Targets du mois enregistrés ✓', 'success'); else alert('Targets enregistrés.');
         }
-        function mtDeleteMonth(ym) {
+        async function mtDeleteMonth(ym) {
             if (!confirm('Supprimer les targets de ' + ym + ' ?')) return;
-            if (companyInfo.monthlyTargets) delete companyInfo.monthlyTargets[ym];
-            if (typeof saveData === 'function') saveData();
+            try { await mtPersist({}, [ym]); } catch (e) { alert('Suppression impossible : ' + (e.message || e)); return; }
             mtRenderList();
         }
         function mtRenderList() {
@@ -36844,7 +36929,9 @@
                             drills: drills
                         };
                         if (!opts.auto) {
-                            _businessPayload.companyInfo = companyInfo;
+                            // Les targets ont leur propre enregistrement (mtPersist) : un écran ancien ne doit pas les réécraser.
+                            _businessPayload.companyInfo = Object.assign({}, companyInfo);
+                            delete _businessPayload.companyInfo.monthlyTargets;
                             _businessPayload.employees = employees;
                         }
                         await window.API.saveAllData(_businessPayload);
