@@ -4886,5 +4886,13 @@ window.FORAGE_PHRASES = [
     ["Totaux mensuels repris de fichier.", "Monthly totals taken from file.", "月度总量取自文件。", "फ़ाइल से लिए मासिक योग।"],
     ["Production par entreprise", "Production by company", "各企业产量", "कंपनी अनुसार उत्पादन"],
     ["Foreuse non rattachée", "Unassigned drill", "未归属钻机", "असंबद्ध ड्रिल"],
-    ["Selon le rattachement actuel des foreuses aux sous-traitants.", "Based on the current assignment of drills to subcontractors.", "按钻机当前所属分包商计算。", "उप-ठेकेदारों से ड्रिल के वर्तमान संबंध के अनुसार।"]
+    ["Selon le rattachement actuel des foreuses aux sous-traitants.", "Based on the current assignment of drills to subcontractors.", "按钻机当前所属分包商计算。", "उप-ठेकेदारों से ड्रिल के वर्तमान संबंध के अनुसार।"],
+    ["Site de ces totaux", "Site for these totals", "这些总量所属现场", "इन योगों की साइट"],
+    ["Choisissez d'abord le site de ces totaux, en haut de cette fenêtre.", "First choose the site for these totals, at the top of this window.", "请先在此窗口顶部选择这些总量所属的现场。", "पहले इस विंडो के ऊपर इन योगों की साइट चुनें।"],
+    ["Totaux enregistrés pour : {*}.", "Totals saved for: {*}.", "已保存以下年份的总量：{*}。", "इनके लिए योग सहेजे गए: {*}।"],
+    ["📅 Rapport {n}", "📅 {n} report", "📅 {n} 年报告", "📅 {n} रिपोर्ट"],
+    ["Les totaux {n} sont enregistrés pour le site « {*} ». Choisissez ce site en haut de la page, puis relancez le rapport.", "The {n} totals are saved for site \"{*}\". Choose that site at the top of the page, then run the report again.", "{n} 年的总量保存在现场“{*}”。请在页面顶部选择该现场，然后重新生成报告。", "{n} के योग साइट \"{*}\" के लिए सहेजे हैं। पेज के ऊपर वह साइट चुनें, फिर रिपोर्ट दोबारा चलाएँ।"],
+    ["Aucune donnée {n} n'est enregistrée. Chargez votre fichier dans « Anciens totaux mensuels (Excel) », puis cliquez sur « Enregistrer ces totaux ».", "No {n} data is saved. Load your file in \"Past monthly totals (Excel)\", then click \"Save these totals\".", "没有保存 {n} 年的数据。请在“历史月度总量 (Excel)”中加载文件，然后点击“保存这些总量”。", "{n} का कोई डेटा सहेजा नहीं है। \"पुराने मासिक योग (Excel)\" में फ़ाइल लोड करें, फिर \"ये योग सहेजें\" पर क्लिक करें।"],
+    ["Enregistrer ce tableau", "Save this table", "保存此表", "यह तालिका सहेजें"],
+    ["Aucun total à enregistrer.", "No totals to save.", "没有可保存的总量。", "सहेजने के लिए कोई योग नहीं।"]
 ];

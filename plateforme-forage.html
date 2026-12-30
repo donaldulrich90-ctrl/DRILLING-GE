@@ -26533,6 +26533,9 @@
         }
         // Totaux repris visibles pour le site choisi en haut (tous si « Tous les sites »).
         function _phRows() { return _ph.ent === _phEnt() ? _ph.rows.filter(function (h) { return !currentSiteId || !h.siteId || h.siteId == currentSiteId; }) : []; }
+        // Site des totaux à enregistrer : celui du haut de page, sinon celui choisi dans la fenêtre.
+        function _phSaveSite() { return _phSite() || _ph.site || 0; }
+        window.phPickSite = function (v) { _ph.site = parseInt(v, 10) || 0; phRender(); };
         function _phSiteOf(machineId) { return String(_siteIdForDrill(machineId) || _phSite() || 0); }
         // Mètres des saisies de poste terminées : { site: { mois minier: { machine: m } } }.
         function _phDaily() {
@@ -26576,7 +26579,7 @@
                 await loadVendorScript('vendor/xlsx.full.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
                 var wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: 'array', cellDates: false });
                 var bl = GeHistory.parse(wb.SheetNames.map(function (n) { return { name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) }; }));
-                bl.forEach(function (b) { b.off = {}; b.file = {}; });
+                bl.forEach(function (b) { b.off = {}; b.file = {}; b.skip = {}; });
                 _ph.blocks = bl; _ph.file = f.name; _ph.redrill = '';
                 if (!bl.length) alert('Aucun tableau reconnu. Il faut une case « MOIS », les machines à droite et les mois en dessous.');
             } catch (e) { _ph.blocks = null; alert('Lecture du fichier impossible : ' + (e.message || e)); }
@@ -26594,19 +26597,25 @@
             if (x.type === 'value') return '<span>' + mo + '</span>, ' + escapeHtml(x.machine) + ' : <span>valeur illisible, ignorée</span> (' + escapeHtml(x.raw) + ')';
             return (x.type === 'total' ? '<span>Total général du fichier</span>' : '<span>Total du fichier</span> (<span>' + mo + '</span>)') + ' : ' + _phN(x.shown) + u + ', <span>somme des machines</span> : ' + _phN(x.sum) + u + '. <span>La somme des machines est retenue.</span>';
         }
+        // Choix de source d'un mois : celui fait dans la fenêtre, sinon celui déjà enregistré pour ce site.
+        function _phKeepFile(b, ym) {
+            if (b.file[ym] != null) return b.file[ym];
+            var site = _phSaveSite();
+            return _ph.rows.some(function (h) { return h.metric === 'meters' && h.yearMonth === ym && (h.siteId || 0) == site && h.priority; });
+        }
         function phRender() {
             var el = document.getElementById('phBody'); if (!el) return;
-            var esc = escapeHtml, site = _phSite(), needSite = !site && getSitesForCurrentUser().length > 0, sObj = (sites || []).find(function (s) { return s.id == site; });
+            var esc = escapeHtml, site = _phSaveSite(), needSite = !site && getSitesForCurrentUser().length > 0, sObj = (sites || []).find(function (s) { return s.id == site; });
             var note = function (t, c) { return '<div style="background:' + (c || '#F5B800') + '18;border:1px solid ' + (c || '#F5B800') + '66;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px">' + t + '</div>'; };
             var TH = 'style="font-size:11px;text-transform:uppercase;color:#64748B"', F = 'class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-white text-sm"';
-            var html = needSite ? note('📍 <span>Choisissez un site en haut de la page pour enregistrer.</span>') : (sObj ? '<p class="text-sm mb-3"><span>Site :</span> <b>' + esc(sObj.name) + '</b></p>' : '');
+            var html = !_phSite() && getSitesForCurrentUser().length ? '<label class="block text-sm mb-3"><span>Site de ces totaux</span> <select id="phSite" onchange="phPickSite(this.value)" ' + F + '><option value="">— Choisir —</option>' + getSitesForCurrentUser().map(function (s) { return '<option value="' + s.id + '"' + (s.id == site ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>' : (sObj ? '<p class="text-sm mb-3"><span>Site :</span> <b>' + esc(sObj.name) + '</b></p>' : '');
             // Déjà enregistré
             var years = {};
             _phRows().forEach(function (h) { var y = h.yearMonth.slice(0, 4), k = y + '|' + h.siteId, o = years[k] = years[k] || { y: y, site: h.siteId, meters: 0, hours: 0, source: h.source, by: h.createdBy, at: h.createdAt }; if (o[h.metric] != null) o[h.metric] += h.value; });
             var ks = Object.keys(years).sort();
             if (ks.length) html += '<h3 class="font-bold text-sm mb-2">Déjà enregistré</h3><table style="width:100%;font-size:13px;margin-bottom:16px"><thead><tr ' + TH + '><th class="text-left py-1">Année</th><th class="text-right">Mètres</th><th class="text-right">Heures engins</th><th class="text-left" style="padding-left:24px">Fichier</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
                 var o = years[k];
-                return '<tr style="border-top:1px solid rgba(148,163,184,.25)"><td class="py-1">' + o.y + '</td><td class="text-right font-mono">' + _phN(o.meters) + '</td><td class="text-right font-mono">' + _phN(o.hours) + '</td><td style="padding-left:24px">' + esc(o.source || '—') + ' · ' + esc(o.by || '') + ' · ' + String(o.at || '').slice(0, 10).split('-').reverse().join('/') + '</td><td class="text-right"><button type="button" onclick="phDeleteYear(\'' + o.y + '\',' + (o.site || 0) + ')" class="text-red-400 text-xs">Supprimer</button></td></tr>';
+                return '<tr style="border-top:1px solid rgba(148,163,184,.25)"><td class="py-1">' + o.y + '</td><td class="text-right font-mono">' + _phN(o.meters) + '</td><td class="text-right font-mono">' + _phN(o.hours) + '</td><td style="padding-left:24px">' + esc(o.source || '—') + ' · ' + esc(o.by || '') + ' · ' + String(o.at || '').slice(0, 10).split('-').reverse().join('/') + '</td><td class="text-right" style="white-space:nowrap"><button type="button" onclick="generateYearlyReport(' + o.y + ')" class="text-xs" style="text-decoration:underline;margin-right:12px">📅 Rapport ' + o.y + '</button><button type="button" onclick="phDeleteYear(\'' + o.y + '\',' + (o.site || 0) + ')" class="text-red-400 text-xs">Supprimer</button></td></tr>';
             }).join('') + '</tbody></table>';
             html += '<label class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold text-sm cursor-pointer mb-4">📄 Choisir le fichier Excel<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="phReadFile(this)"></label>' + (_ph.file && _ph.blocks ? ' <span class="text-sm">' + esc(_ph.file) + '</span>' : '');
             var bl = _ph.blocks || [];
@@ -26615,7 +26624,8 @@
                 bl.forEach(function (b, i) {
                     var u = b.metric === 'hours' ? ' h' : ' m', kept = function (x) { return b.off[x.machine] !== true; };
                     var tot = b.cells.filter(kept).reduce(function (t, x) { return t + (x.off ? 0 : x.value); }, 0);
-                    html += '<div style="border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:14px;margin-bottom:14px"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h3 class="font-bold text-sm">' + (b.metric === 'hours' ? '🚜 Heures des engins' : '⛏ Métrage des foreuses') + ' — <input type="number" min="2000" max="2100" value="' + (b.year || '') + '" onchange="phSet(' + i + ',\'year\',\'\',this.value)" style="width:84px" ' + F + '></h3><b class="font-mono">' + _phN(tot) + u + '</b></div>';
+                    html += '<div style="border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:14px;margin-bottom:14px"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h3 class="font-bold text-sm">' + (b.metric === 'hours' ? '🚜 Heures des engins' : '⛏ Métrage des foreuses') + ' — <input type="number" min="2000" max="2100" value="' + (b.year || '') + '" onchange="phSet(' + i + ',\'year\',\'\',this.value)" style="width:84px" ' + F + '></h3><label class="text-sm"><input type="checkbox"' + (b.skip.all ? '' : ' checked') + ' onchange="phSet(' + i + ',\'skip\',\'all\',!this.checked)"> <span>Enregistrer ce tableau</span></label><b class="font-mono">' + _phN(tot) + u + '</b></div>';
+                    if (b.skip.all) { html += '</div>'; return; }
                     if (!b.year) html += note('Indiquez l\'année de ce tableau.');
                     html += '<p class="text-xs mb-1" style="opacity:.8">Décochez une machine pour ne pas la compter.</p><div class="flex flex-wrap gap-2 mb-3">' + b.machines.map(function (m, j) {
                         return m.sum > 0 ? '<label class="text-xs" style="border:1px solid rgba(148,163,184,.4);border-radius:8px;padding:4px 8px"><input type="checkbox"' + (b.off[m.name] === true ? '' : ' checked') + ' onchange="phSet(' + i + ',\'off\',_ph.blocks[' + i + '].machines[' + j + '].name,!this.checked)"> ' + esc(m.name) + ' <span class="font-mono">' + _phN(m.sum) + '</span></label>' : '';
@@ -26626,7 +26636,7 @@
                         var both = 0, body = Object.keys(ms).sort().map(function (k) {
                             var d = daily[k] ? Object.keys(daily[k]).reduce(function (t, n) { return t + daily[k][n]; }, 0) : 0; if (d > 0) both++;
                             return '<tr style="border-top:1px solid rgba(148,163,184,.2)"><td class="py-1">' + PH_MOIS[+k.slice(5) - 1] + ' ' + k.slice(0, 4) + '</td><td class="text-right font-mono">' + _phN(ms[k]) + '</td><td class="text-right font-mono">' + (d > 0 ? _phN(d) : '—') + '</td><td class="text-right pl-3">' + (d > 0
-                                ? '<select onchange="phSet(' + i + ',\'file\',\'' + k + '\',this.value===\'1\')" ' + F + '><option value="0">Saisies de poste</option><option value="1"' + (b.file[k] ? ' selected' : '') + '>Total du fichier</option></select>' : '<span>Total du fichier</span>') + '</td></tr>';
+                                ? '<select onchange="phSet(' + i + ',\'file\',\'' + k + '\',this.value===\'1\')" ' + F + '><option value="0">Saisies de poste</option><option value="1"' + (_phKeepFile(b, k) ? ' selected' : '') + '>Total du fichier</option></select>' : '<span>Total du fichier</span>') + '</td></tr>';
                         }).join('');
                         html += '<table style="width:100%;font-size:13px"><thead><tr ' + TH + '><th class="text-left py-1">Mois</th><th class="text-right">Fichier (m)</th><th class="text-right">Saisies (m)</th><th class="text-right">Compté au rapport</th></tr></thead><tbody>' + body + '</tbody></table>' + (both ? '<p class="text-xs mt-2" style="color:#D97706">Un mois ne compte jamais deux fois : choisissez la source là où vous avez déjà des saisies.</p>' : '');
                         b.redrill.forEach(function (x) { if (x.ambiguous) amb.push(x); });
@@ -26634,7 +26644,8 @@
                     html += '</div>';
                 });
                 if (amb.length) html += note('❓ <b>Reforage : comment lire ces durées ?</b><br><span class="font-mono">' + esc(amb.map(function (x) { return x.raw; }).join('  ·  ')) + '</span><br><select onchange="phRedrill(this.value)" ' + F + ' style="margin-top:6px"><option value="">Ne pas les enregistrer</option><option value="decimal"' + (_ph.redrill === 'decimal' ? ' selected' : '') + '>' + _phN(amb[0].decimal) + ' h — heures décimales</option><option value="minutes"' + (_ph.redrill === 'minutes' ? ' selected' : '') + '>' + _phN(amb[0].minutes) + ' h — heures et minutes</option></select>');
-                html += '<button type="button" onclick="phSave()"' + (needSite || bl.some(function (b) { return !b.year; }) ? ' disabled style="opacity:.5"' : '') + ' class="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-semibold">💾 Enregistrer ces totaux</button>';
+                if (needSite) html += note('📍 <b>Choisissez d\'abord le site de ces totaux, en haut de cette fenêtre.</b>');
+                html += '<button type="button" onclick="phSave()"' + (needSite || bl.some(function (b) { return !b.year && !b.skip.all; }) ? ' disabled style="opacity:.5"' : '') + ' class="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-semibold">💾 Enregistrer ces totaux</button>';
             }
             el.innerHTML = html;
         }
@@ -26642,18 +26653,21 @@
             if (_ph.busy || !_ph.blocks) return;
             var sum = {}, add = function (ym, metric, machine, v, pr) { var k = [ym, metric, machine].join('|'); if (!sum[k]) sum[k] = { yearMonth: ym, metric: metric, machine: machine, value: 0, priority: pr ? 1 : 0 }; sum[k].value = Math.round((sum[k].value + v) * 1000) / 1000; };
             _ph.blocks.forEach(function (b) {
-                b.cells.forEach(function (x) { if (b.off[x.machine] !== true) { var ym = GeHistory.ymOf(b.year, x); add(ym, b.metric, x.machine, x.value, b.file[ym]); } });
+                if (b.skip.all) return;
+                b.cells.forEach(function (x) { if (b.off[x.machine] !== true) { var ym = GeHistory.ymOf(b.year, x); add(ym, b.metric, x.machine, x.value, b.metric === 'meters' && _phKeepFile(b, ym)); } });
                 b.redrill.forEach(function (x) { var h = x.ambiguous ? (_ph.redrill ? x[_ph.redrill] : 0) : x.hours; if (h > 0) add(GeHistory.ymOf(b.year, x), 'redrill', '', h); });
             });
             var rows = Object.keys(sum).map(function (k) { return sum[k]; });
+            if (!rows.length) { alert('Aucun total à enregistrer.'); return; }
             // Remplacement : prévenir si des mois déjà enregistrés vont changer.
-            var site = _phSite() || 0, old = {}; _ph.rows.forEach(function (h) { if ((h.siteId || 0) == site) old[h.yearMonth + '|' + h.metric] = 1; });
+            var site = _phSaveSite(), old = {}; _ph.rows.forEach(function (h) { if ((h.siteId || 0) == site) old[h.yearMonth + '|' + h.metric] = 1; });
             if (rows.some(function (r) { return old[r.yearMonth + '|' + r.metric]; }) && !confirm('Des mois de ce fichier sont déjà enregistrés. Les remplacer ?')) return;
             _ph.busy = true;
             try {
                 await apiRequest('/production-history/import', 'POST', { siteId: site || null, source: _ph.file, rows: rows });
                 _ph.blocks = null; _ph.file = '';
-                await loadProductionHistory(); alert('Totaux enregistrés. Générez le rapport annuel pour les voir.');
+                await loadProductionHistory();
+                alert('Totaux enregistrés pour : ' + Object.keys(rows.reduce(function (o, x) { if (x.metric === 'meters') o[x.yearMonth.slice(0, 4)] = 1; return o; }, {})).sort().join(', ') + '.');
             } catch (e) { alert('Non enregistré : ' + (e.message || e)); }
             finally { _ph.busy = false; phRender(); }
         };
@@ -26663,9 +26677,20 @@
             catch (e) { alert('Suppression impossible : ' + (e.message || e)); }
         };
 
-        function generateYearlyReport() {
+        // Année sans aucune donnée visible : dire pourquoi, au lieu d'un rapport à 0 m. '' = le rapport a du contenu.
+        function _yearlyEmptyReason(year) {
+            var y = String(year), h = _phYear(year), of = function (l) { return (l || []).some(function (x) { return x && String(x.date || '').slice(0, 4) === y; }); };
+            if (Object.keys(h.months).length || Object.keys(h.hours).length || of(invoices) || of(payments)) return '';
+            var other = _ph.rows.find(function (x) { return x.yearMonth.slice(0, 4) === y; });
+            if (other) {
+                var st = (sites || []).find(function (x) { return x.id == other.siteId; });
+                return 'Les totaux ' + y + ' sont enregistrés pour le site « ' + (st ? st.name : other.siteId) + ' ». Choisissez ce site en haut de la page, puis relancez le rapport.';
+            }
+            return 'Aucune donnée ' + y + ' n\'est enregistrée. Chargez votre fichier dans « Anciens totaux mensuels (Excel) », puis cliquez sur « Enregistrer ces totaux ».';
+        }
+        function generateYearlyReport(forYear) {
             var el = document.getElementById('yearlyReportYear');
-            var year = parseInt(el && el.value ? el.value : String(new Date().getFullYear()), 10);
+            var year = parseInt(forYear || (el && el.value ? el.value : String(new Date().getFullYear())), 10);
             if (!isFinite(year) || year < 2000 || year > 2200) { alert('Année invalide.'); return; }
             var reportWindow = window.open('', '_blank');
             if (!reportWindow) { alert('Autorisez l\'ouverture de la fenêtre du rapport.'); return; }
@@ -26673,7 +26698,9 @@
             function openWith(comments) {
                 try {
                     ensureReportPlanLoaded(function () {
-                        var html = buildYearlyReportDocumentHtml(year, comments || {});
+                        var html;
+                        try { html = buildYearlyReportDocumentHtml(year, comments || {}); }
+                        catch (e3) { if (!reportWindow.closed) reportWindow.close(); alert('Rapport annuel impossible : ' + (e3 && e3.message)); return; }
                         printDailyReport(null, [], reportWindow, html);
                     }, function () { if (!reportWindow.closed) reportWindow.close(); });
                 } catch (e) {
@@ -26690,8 +26717,14 @@
             loadProductionHistory().catch(function (e) {
                 alert('Anciens totaux non chargés : ' + (e.message || e) + '\n\nLe rapport peut être incomplet.');
             }).then(function () {
+                var vide = _yearlyEmptyReason(year);
+                if (vide) { if (!reportWindow.closed) reportWindow.close(); alert(vide); if (!document.getElementById('phModal') && !_ph.rows.some(function (x) { return x.yearMonth.slice(0, 4) === String(year); })) openProductionHistory(); throw { vide: true }; }
                 return apiRequest('/soustraitants', 'GET').then(function (l) { _spSubs = l || []; }).catch(function () { /* droits ou hors ligne : pas de répartition par entreprise */ });
-            }).then(function () { return window.loadYearlyComments(year); }).then(openWith);
+            }).then(function () { return window.loadYearlyComments(year); }).then(openWith).catch(function (e) {
+                if (e && e.vide) return;
+                if (!reportWindow.closed) reportWindow.close();
+                alert('Rapport annuel impossible : ' + (e && e.message || e));
+            });
         }
 
         function buildYearlyReportDocumentHtml(year, savedComments) {
