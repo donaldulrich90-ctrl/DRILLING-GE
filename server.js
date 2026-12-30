@@ -4080,6 +4080,40 @@ app.put('/api/module-state/:key', (req, res) => {
     );
 });
 
+function parseTargets(v) {
+    try { const o = typeof v === 'string' ? JSON.parse(v || '{}') : v; return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+}
+// Targets mensuels : seuls les mois et les champs envoyés changent, le reste est conservé.
+const TARGET_FIELDS = { rigs: 1000, metersDay: 1e6, metersMonth: 1e7, availPct: 100, uoaPct: 100, workingHours: 24 };
+const TARGET_ROLES = ['admin', 'super_admin', 'gestionnaire', 'gestionnaire_site', 'superviseur', 'ingenieur', 'administratif', 'platform_owner'];
+let targetsChain = Promise.resolve();
+app.put('/api/company/targets', (req, res) => {
+    const eid = getEnterpriseId(req), a = req.auth || {}, b = req.body || {};
+    if (!eid) return res.status(400).json({ error: 'Contexte entreprise requis' });
+    if (!(a.isSuperAdmin || a.isPlatformOwner || TARGET_ROLES.includes(a.role || ''))) return res.status(403).json({ error: 'Droits insuffisants' });
+    const isYm = (k) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(k), set = parseTargets(b.targets), remove = Array.isArray(b.remove) ? b.remove.map(String) : [];
+    if (!Object.keys(set).length && !remove.length) return res.status(400).json({ error: 'Aucun target à enregistrer.' });
+    for (const ym of Object.keys(set).concat(remove)) if (!isYm(ym)) return res.status(400).json({ error: 'Mois invalide : ' + ym });
+    for (const ym of Object.keys(set)) for (const f of Object.keys(set[ym] || {})) {
+        const v = set[ym][f];
+        if (!TARGET_FIELDS[f]) return res.status(400).json({ error: 'Target inconnu : ' + f });
+        if (v !== null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= TARGET_FIELDS[f])) return res.status(400).json({ error: 'Valeur invalide : ' + f + ', ' + ym });
+    }
+    const run = () => new Promise((done) => {
+        const end = (st, o) => { res.status(st).json(o); done(); };
+        db.get('SELECT monthlyTargets FROM companyInfo WHERE enterpriseId = ? LIMIT 1', [eid], (err, row) => {
+            if (err) return end(500, { error: err.message });
+            const all = parseTargets(row && row.monthlyTargets);
+            Object.keys(set).forEach((ym) => { all[ym] = Object.assign({}, all[ym], set[ym]); });
+            remove.forEach((ym) => { delete all[ym]; });
+            const after = (e) => e ? end(500, { error: e.message }) : end(200, { ok: true, monthlyTargets: all });
+            if (row) db.run('UPDATE companyInfo SET monthlyTargets = ? WHERE enterpriseId = ?', [JSON.stringify(all), eid], after);
+            else db.run('INSERT INTO companyInfo (enterpriseId, name, monthlyTargets) SELECT id, name, ? FROM enterprises WHERE id = ?', [JSON.stringify(all), eid], after);
+        });
+    });
+    targetsChain = targetsChain.then(run, run);
+});
+
 app.post('/api/company', (req, res) => {
     const company = req.body;
     const entId = resolveCreateEnterpriseId(req, company);
@@ -4095,9 +4129,10 @@ app.post('/api/company', (req, res) => {
             ? JSON.stringify(company.fosses)
             : (existing && existing.fosses != null ? existing.fosses : '[]');
         // Targets mensuels : stockés en JSON ; préservés si non fournis dans cette sauvegarde.
-        const monthlyTargetsToStore = (company.monthlyTargets && typeof company.monthlyTargets === 'object')
-            ? JSON.stringify(company.monthlyTargets)
-            : (existing && existing.monthlyTargets != null ? existing.monthlyTargets : '{}');
+        // Fiche existante : on ne fait qu'ajouter des mois absents. Un écran ouvert depuis longtemps
+        // ne peut plus remplacer les targets saisis entre-temps (voir PUT /api/company/targets).
+        const storedTargets = parseTargets(existing && existing.monthlyTargets);
+        const monthlyTargetsToStore = JSON.stringify(Object.assign({}, parseTargets(company.monthlyTargets), storedTargets));
 
         if (existing) {
             db.run(

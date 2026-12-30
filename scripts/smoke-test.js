@@ -217,6 +217,20 @@ async function main() {
         const tokenA = await loginTenant(tenantA);
         const tokenB = await loginTenant(tenantB);
 
+        // Targets mensuels : enregistrement par mois et par champ, cloisonné, à l'abri d'un écran ancien.
+        const putTargets = (token, body) => request(baseUrl, '/api/company/targets', { method: 'PUT', token, body });
+        const readTargets = async (token) => { const r = await request(baseUrl, '/api/company', { token }); return (r.body || r.data || {}).monthlyTargets; };
+        assert.equal((await putTargets(tokenA, { targets: { '2026-11': { metersDay: 160, metersMonth: 5000, rigs: 6 } } })).status, 200);
+        assert.equal((await putTargets(tokenA, { targets: { '2026-01': { metersMonth: 3000.25 }, '2026-11': { metersMonth: 4800.5 } } })).status, 200);
+        assert.equal((await putTargets(tokenA, { targets: { '2026-13': { metersMonth: 1 } } })).status, 400);
+        assert.equal((await putTargets(tokenA, { targets: { '2026-02': { metersMonth: 'x' } } })).status, 400);
+        assert.equal((await putTargets(tokenA, { targets: { '2026-02': { autre: 1 } } })).status, 400);
+        await request(baseUrl, '/api/company', { method: 'POST', token: tokenA, body: { name: 'A', monthlyTargets: { '2026-11': { metersMonth: 1 } } } });
+        assert.deepEqual(await readTargets(tokenA), { '2026-01': { metersMonth: 3000.25 }, '2026-11': { metersDay: 160, metersMonth: 4800.5, rigs: 6 } });
+        assert.equal(Object.keys((await readTargets(tokenB)) || {}).length, 0, 'targets cloisonnés par entreprise');
+        assert.equal((await putTargets(tokenA, { remove: ['2026-01'] })).status, 200);
+        assert.deepEqual(Object.keys(await readTargets(tokenA)), ['2026-11']);
+
         const meA = await request(baseUrl, '/api/auth/me', { token: tokenA });
         assert.equal(meA.status, 200, JSON.stringify(meA.body));
         assert.deepEqual(meA.body.enterprises.map((enterprise) => enterprise.id), [tenantA.id]);

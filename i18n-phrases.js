@@ -4894,5 +4894,16 @@ window.FORAGE_PHRASES = [
     ["Les totaux {n} sont enregistrés pour le site « {*} ». Choisissez ce site en haut de la page, puis relancez le rapport.", "The {n} totals are saved for site \"{*}\". Choose that site at the top of the page, then run the report again.", "{n} 年的总量保存在现场“{*}”。请在页面顶部选择该现场，然后重新生成报告。", "{n} के योग साइट \"{*}\" के लिए सहेजे हैं। पेज के ऊपर वह साइट चुनें, फिर रिपोर्ट दोबारा चलाएँ।"],
     ["Aucune donnée {n} n'est enregistrée. Chargez votre fichier dans « Anciens totaux mensuels (Excel) », puis cliquez sur « Enregistrer ces totaux ».", "No {n} data is saved. Load your file in \"Past monthly totals (Excel)\", then click \"Save these totals\".", "没有保存 {n} 年的数据。请在“历史月度总量 (Excel)”中加载文件，然后点击“保存这些总量”。", "{n} का कोई डेटा सहेजा नहीं है। \"पुराने मासिक योग (Excel)\" में फ़ाइल लोड करें, फिर \"ये योग सहेजें\" पर क्लिक करें।"],
     ["Enregistrer ce tableau", "Save this table", "保存此表", "यह तालिका सहेजें"],
-    ["Aucun total à enregistrer.", "No totals to save.", "没有可保存的总量。", "सहेजने के लिए कोई योग नहीं।"]
+    ["Aucun total à enregistrer.", "No totals to save.", "没有可保存的总量。", "सहेजने के लिए कोई योग नहीं।"],
+    ["📄 Importer les targets depuis Excel", "📄 Import targets from Excel", "📄 从 Excel 导入目标", "📄 Excel से लक्ष्य आयात करें"],
+    ["Aucun target reconnu. Il faut une ligne avec les mois, et les targets en dessous.", "No target recognised. A row with the months is needed, with the targets below.", "未识别到目标。需要一行月份，目标位于下方。", "कोई लक्ष्य नहीं पहचाना गया। महीनों की एक पंक्ति और नीचे लक्ष्य चाहिए।"],
+    ["Ne pas importer", "Do not import", "不导入", "आयात न करें"],
+    ["somme des mois", "sum of months", "各月合计", "महीनों का योग"],
+    ["{n} target(s) déjà enregistré(s) avec une autre valeur. Ils sont gardés, sauf si vous choisissez le fichier.", "{n} target(s) already saved with a different value. They are kept unless you choose the file.", "{n} 个目标已保存且数值不同。除非选择文件，否则保留现有值。", "{n} लक्ष्य पहले से अलग मान के साथ सहेजे हैं। फ़ाइल न चुनने पर वे रखे जाएँगे।"],
+    ["Prendre le fichier partout", "Use the file everywhere", "全部采用文件", "सभी में फ़ाइल लें"],
+    ["Garder mes targets", "Keep my targets", "保留我的目标", "मेरे लक्ष्य रखें"],
+    ["Actuel", "Current", "当前", "वर्तमान"],
+    ["À enregistrer", "To save", "将保存", "सहेजना है"],
+    ["💾 Enregistrer les targets importés", "💾 Save imported targets", "💾 保存导入的目标", "💾 आयातित लक्ष्य सहेजें"],
+    ["Targets enregistrés pour {n} mois.", "Targets saved for {n} month(s).", "已保存 {n} 个月的目标。", "{n} माह के लक्ष्य सहेजे गए।"]
 ];

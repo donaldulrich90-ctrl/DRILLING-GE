@@ -9,7 +9,7 @@
  *   file sur l'appareil et les renvoie au retour du réseau.
  * Jamais gardé : connexion/déconnexion, sauvegardes, fichiers téléchargés.
  */
-const VERSION = 'ged-v11';
+const VERSION = 'ged-v12';
 const SHELL_CACHE = VERSION + '-shell';
 const API_CACHE = 'ged-api';
 const TIMEOUT_MS = 10000;
